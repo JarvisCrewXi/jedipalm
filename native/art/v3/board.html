@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monolith V3 hardware</title>
+<!--
+ Monolith V3 hardware: the plates around the amplifier, in the brushed,
+ anodised hardware of the Lifeblood, Revenant and Aftermath V3 boards. Drawn
+ as vector and rendered by headless Chrome (build.py), selected by ?mode=:
+   preview   the hardware over the stone, for review
+   hardware  the hardware alone on a transparent ground: the editor draws it
+             over the stone and under everything live
+ The amplifier, the stone, the header and every control, value and readout
+ are the editor's. This page mirrors where MonolithEditor::resized() puts
+ them, so the plates seat each knob, frame each screen and print each legend
+ in place: move a control there and move it here too.
+-->
+<style>
+@font-face{font-family:"Anton";src:url(data:font/ttf;base64,{{ANTON}}) format("truetype");font-display:block}
+@font-face{font-family:"Oxanium";src:url(data:font/ttf;base64,{{OXANIUM}}) format("truetype");font-weight:200 800;font-display:block}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+svg{display:block}
+.lbl{font-family:"Oxanium",sans-serif;font-weight:600}
+.nm{font-family:"Anton",sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(()=>{
+{{PARTS}}
+// Monolith's own lights (Editor.cpp): lime on Condition, the trims and
+// cabinet A; cyan on the other knobs; teal on cabinet B and the reverb.
+const LIME='#d6ef92',CYAN='#7fe9ed',TEAL='#53dbc8',MUTED='#a0aa97';
+
+// ── Shared pieces ───────────────────────────────────────────────────────
+function rackDefs(){
+ return `<filter id="brushed-h" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".0028 1.2" numOctaves="3" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+ <filter id="brushed-h-fine" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".011 2.5" numOctaves="2" seed="19" result="n"/><feColorMatrix in="n" type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+ <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".09"/><stop offset=".35" stop-color="#fff" stop-opacity=".02"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient>
+ <linearGradient id="rail-v" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#262d30"/><stop offset=".45" stop-color="#1a2022"/><stop offset="1" stop-color="#0c1011"/></linearGradient>`;
+}
+function legend(x,y,t,{size=8,sp=1.4,fill='#fff',op=.85,cls='lbl',anchor='middle'}={}){
+ return `<text x="${x}" y="${r2(y+size*.35)}" class="${cls}" font-size="${size}" letter-spacing="${sp}" fill="${fill}" opacity="${op}" text-anchor="${anchor}">${t}</text>`;
+}
+// A brushed, anodised plate under a clear coat; grain runs along its length.
+function plate(x,y,w,h,finish,R=10,along=w>=h){
+ const clip=id('clip');let s='';
+ s+=`<rect x="${x+5}" y="${y+10}" width="${w-10}" height="${h-6}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ s+=`<rect x="${x+1}" y="${y+3}" width="${w-2}" height="${h-1}" rx="${R}" fill="#000" opacity=".75" filter="url(#contact)"/>`;
+ s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${finish.startsWith('url')?finish:`url(#fin-${finish})`}"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#${along?'brushed-h':'brushed'})" opacity="${finish==='titanium'?.55:.42}" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#${along?'brushed-h-fine':'brushed-fine'})" opacity=".22" style="mix-blend-mode:soft-light"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)"/>`;
+ if(along){s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#sheen)"/><path d="M${x} ${y}H${r2(x+w*.42)}L${r2(x+w*.26)} ${y+h}H${x}Z" fill="url(#coat-glare)" opacity=".75"/>`}
+ s+=`</g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.5"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="1"/>`;
+ s+=`<path d="M${x+R} ${y+1.3}H${x+w-R}" stroke="url(#edge-hi)" stroke-width="1" opacity=".85"/>`;
+ return s;
+}
+function hline(x,y,w){
+ return `<line x1="${x}" y1="${y}" x2="${x+w}" y2="${y}" stroke="#000" stroke-opacity=".5" stroke-width="1.3"/><line x1="${x}" y1="${r2(y+1.1)}" x2="${x+w}" y2="${r2(y+1.1)}" stroke="#fff" stroke-opacity=".1" stroke-width=".8"/>`;
+}
+// A black socket under one of the editor's round switches.
+function switchSocket(cx,cy){
+ return `<circle cx="${cx}" cy="${cy}" r="12.5" fill="#000" opacity=".6"/><circle cx="${cx}" cy="${r2(cy+.8)}" r="12.5" fill="none" stroke="rgba(255,255,255,.13)" stroke-width=".8"/>`;
+}
+// A knob: socket, groove and body in the art; the editor draws its lit
+// value arc and pointer (MonolithLook::drawRotarySlider).
+function knob(cx,cy,r){return knobSocket(cx,cy,r)+knobBody(cx,cy,r)}
+// A title: number, then the name in the board face.
+function title(x,y,n,name,ink,size=15){
+ return legend(x,y,n,{size:8.4,sp:1.2,fill:ink,op:.55,anchor:'start'})+legend(x+20,y,name,{size,sp:r2(size*.16),fill:ink,op:1,cls:'nm',anchor:'start'});
+}
+
+// ── The three upper panels ──────────────────────────────────────────────
+// MonolithEditor::resized(): panel i's knobs sit in 80-wide columns from
+// 82 + 288i, their labels at y 322 and their faces centred 35.5 below 340.
+const UPPER={y:264,h:206,w:282,knobY:375.5,labelY:331,r:20};
+const PANELS=[
+ {n:'01',name:'CONDITION',finish:'olive',knobs:['GATE','TIGHT','ATTACK'],left:'',right:'',toggle:[331,284]},
+ {n:'02',name:'WEIGHT',finish:'midnight',knobs:['IMPACT','LOW DIRT','FOCUS'],left:'',right:'',toggle:[619,284]},
+ {n:'03',name:'PITCH / SPACE',finish:'teal',knobs:['TRANSPOSE','WIDTH','AIR CUT'],left:'TRANSPOSE',right:''}
+];
+function upper(p,i){
+ const x=70+288*i,{y,h,w}=UPPER,ink=FIN[p.finish].ink;let s=plate(x,y,w,h,p.finish,10);
+ for(const [sx,sy] of [[x+10,y+10],[x+w-10,y+10],[x+10,y+h-10],[x+w-10,y+h-10]])if(!(p.toggle&&sx>x+w/2&&sy<y+h/2))s+=screw(sx,sy);
+ s+=title(x+22,284,p.n,p.name,ink);
+ if(p.toggle)s+=switchSocket(...p.toggle);
+ p.knobs.forEach((label,k)=>{const cx=82+288*i+40+88*k;s+=knob(cx,UPPER.knobY,UPPER.r)+legend(cx,UPPER.labelY,label,{size:8.6,sp:1.5,fill:ink,op:.92})});
+ s+=hline(x+12,430,w-24);
+ if(p.left)s+=legend(x+14,449.5,p.left,{size:6.8,sp:1.4,fill:ink,op:.62,anchor:'start'});
+ if(p.right)s+=legend(x+w-14,449.5,p.right,{size:p.right.length>12?6.8:8,sp:p.right.length>12?1.2:1.6,fill:ink,op:p.right.length>12?.62:.9,anchor:'end'});
+ return s;
+}
+
+// ── Mode ────────────────────────────────────────────────────────────────
+// A plate the length of PITCH / SPACE above it, carrying the editor's MODE
+// drop-down (modeBox, 662,152 250x28) in a glass well.
+const MODEPLATE={x:646,y:110,w:282,h:96,field:[662,152,250,28]};
+function modePlate(){
+ const {x,y,w,h}=MODEPLATE,ink=FIN.teal.ink;let s=plate(x,y,w,h,'teal',10);
+ for(const [sx,sy] of [[x+10,y+10],[x+w-10,y+10],[x+10,y+h-10],[x+w-10,y+h-10]])s+=screw(sx,sy);
+ s+=legend(x+22,y+21,'MODE',{size:15,sp:2.4,fill:ink,op:1,cls:'nm',anchor:'start'});
+ s+=screenFrame(...MODEPLATE.field);
+ return s;
+}
+
+// ── Cabinet Lab and Reverb ──────────────────────────────────────────────
+const DECK={x:70,y:912,w:858,h:230};
+function screenLegend(x,y,t,colour,op=.8,size=6.2,anchor='start'){return legend(x,y,t,{size,sp:1.3,fill:colour,op,anchor})}
+function deck(){
+ const {x,y,w,h}=DECK,finish='graphite',ink=FIN[finish].ink;let s=plate(x,y,w,h,finish,10);
+ for(const [sx,sy] of [[x+9,y+9],[x+9,y+h-9],[x+w-9,y+h-9]])s+=screw(sx,sy);
+ // The deck's titles sit in the gaps the editor leaves above its screens.
+ s+=title(94,926,'05','CABINET LAB',ink,12.5);
+ s+=switchSocket(911,931);
+ // Cabinet A and B: the editor draws the choice, waveform, file and keys.
+ [[82,LIME,'A','CLOSE / DEFINITION'],[590,TEAL,'B','BODY / DIMENSION']].forEach(([sx,c,badge,caption])=>{
+  s+=screenFrame(sx,941,326,87)+screenSheen(sx,941,326,87);
+  s+=`<rect x="${sx+9.5}" y="952.5" width="19" height="21" rx="3" fill="none" stroke="${c}" stroke-opacity=".55"/>`+legend(sx+19,963,badge,{size:10,sp:0,fill:c,op:1});
+  s+=screenLegend(sx+36,948.5,caption,MUTED,.85);
+  s+=`<line x1="${sx+9}" y1="1006.5" x2="${sx+317}" y2="1006.5" stroke="#fff" stroke-opacity=".08"/>`;
+ });
+ s+=knob(499,986.5,17)+legend(499,946,'BLEND',{size:8.2,sp:1.6,fill:ink,op:.92});
+ s+=hline(84,1033,830);
+ s+=title(98,1051,'06','REVERB',ink,12.5);
+ s+=knob(499,1086.5,17)+legend(499,1046,'REVERB',{size:8.2,sp:1.6,fill:ink,op:.92});
+ s+=screenFrame(590,1041,326,87)+screenSheen(590,1041,326,87)+screenLegend(604,1056,'REVERB LEVEL',MUTED,.85,7);
+ return s;
+}
+
+// ── The input and output rails ──────────────────────────────────────────
+function rail(k){
+ // 3.6: no footer bar under the stone; the rails run to the window's foot.
+ const x=k?944:0,w=56,y=81,h=1113,ink='#dfe7e3',cx=x+28;let s='';
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rail-v)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".34" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-fine)" opacity=".18" style="mix-blend-mode:soft-light"/>`;
+ s+=`</g>`;
+ // The edge that meets the stone catches the light; the outer edge is the window's.
+ const inner=k?x+.6:x+w-.6;
+ s+=`<line x1="${inner}" y1="${y}" x2="${inner}" y2="${y+h}" stroke="#fff" stroke-opacity=".16"/><line x1="${k?x+1.8:x+w-1.8}" y1="${y}" x2="${k?x+1.8:x+w-1.8}" y2="${y+h}" stroke="#000" stroke-opacity=".5"/>`;
+ s+=screw(cx,93);
+ s+=legend(cx,116,k?'OUTPUT':'INPUT',{size:7.6,sp:1.6,fill:ink,op:.9});
+ s+=lamp(cx,140);
+ // Meter window: scale, segments and readout are the editor's.
+ s+=screenFrame(x+4,155,48,590)+screenSheen(x+4,155,48,590);
+ s+=legend(cx,758,k?'LEVEL':'TRIM',{size:7.6,sp:1.4,fill:ink,op:.92})+knob(cx,797,15)+legend(cx,851.5,k?'OUT':'DI',{size:6.6,sp:1.4,fill:ink,op:.55});
+ s+=legend(cx,894,k?'HIGH CUT':'LOW CUT',{size:6.8,sp:.9,fill:ink,op:.92})+knob(cx,933,15);
+ // Vents below the cut filter.
+ for(let v=0;v<7;v++){const vy=1016+v*15;s+=`<rect x="${cx-14}" y="${vy}" width="28" height="5" rx="2.5" fill="#000" opacity=".75"/><rect x="${cx-14}" y="${r2(vy+.7)}" width="28" height="5" rx="2.5" fill="none" stroke="rgba(255,255,255,.1)" stroke-width=".6"/>`}
+ s+=screw(cx,1170);
+ return s;
+}
+
+// The stone, header and amp are the editor's; the preview shows the stone
+// so the hardware can be judged in place.
+function stonePreview(){
+ return `<rect width="1000" height="1194" fill="#102024"/><image href="data:image/png;base64,{{MARBLE}}" x="0" y="81" width="1000" height="1113" preserveAspectRatio="none"/><rect x="0" y="81" width="1000" height="1113" fill="#061314" opacity=".1"/>`+
+  `<rect width="1000" height="81" fill="#1b2a2d"/><rect x="70" y="476" width="858" height="429" rx="18" fill="#0a1112" opacity=".85"/>`+
+  legend(499,690,'AMPLIFIER (UNCHANGED)',{size:12,sp:3,fill:'#9fb3b0',op:.6});
+}
+
+let svg='',size=[SURFACE.w,SURFACE.h];
+if(PREVIEW||MODE==='hardware'){
+ let s='';
+ s+=rail(0)+rail(1);
+ PANELS.forEach((p,i)=>{s+=upper(p,i)});
+ s+=modePlate();
+ s+=deck();
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${SURFACE.w}" height="${SURFACE.h}" viewBox="0 0 ${SURFACE.w} ${SURFACE.h}"><defs>${defs()+rackDefs()}</defs>${PREVIEW?stonePreview():''}${s}</svg>`;
+}
+document.getElementById('root').innerHTML=readableMarkup(svg);
+L.size=size;
+const done=()=>{document.body.setAttribute('data-layout',JSON.stringify(L))};
+document.fonts.ready.then(()=>setTimeout(done,80));setTimeout(done,3000);
+})();
+</script>
+</body>
+</html>

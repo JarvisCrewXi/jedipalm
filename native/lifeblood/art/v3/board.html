@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lifeblood V3 board</title>
+<!--
+ Lifeblood V3 artwork, drawn as vector and rendered by headless Chrome
+ (build.py), in the same hardware as Revenant V3: ui/v3/parts.js is inlined
+ where {{PARTS}} stands. One page produces every asset, selected by ?mode=:
+   preview  the board as it looks engaged and looping, for review
+   plate    the static board the editor draws first: every lamp unlit, no
+            pointers, no thumbs, no screen content
+   lit      every lamp, bar, ring and lit legend, each in its own cell of a
+            transparent sprite sheet
+   thumb    the slide-switch thumb
+ Everything that varies continuously (pointers, value arcs, thumbs, screens)
+ is drawn live by the editor. The layout is published on the page and turned
+ into Layout.h, so the editor's controls sit exactly on their hardware.
+-->
+<style>
+@font-face{font-family:"Anton";src:url(data:font/ttf;base64,{{ANTON}}) format("truetype");font-display:block}
+@font-face{font-family:"Oxanium";src:url(data:font/ttf;base64,{{OXANIUM}}) format("truetype");font-weight:200 800;font-display:block}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+svg{display:block}
+.lbl{font-family:"Oxanium",sans-serif;font-weight:600}
+.nm{font-family:"Anton",sans-serif}
+.ui{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(()=>{
+{{PARTS}}
+// Lifeblood's own finishes and lights, beside the shared ones.
+Object.assign(FIN,{
+ emerald:{c:['#2f7553','#1a4732','#0a2416'],ink:'#e8f6ec'},
+ jade:   {c:['#2a6b6a','#174241','#082222'],ink:'#e4f5f1'},
+ carbon: {c:['#3d3436','#231d1f','#0e0b0c'],ink:'#f1e6e4'}
+});
+Object.assign(ACCENT,{red:'#ff5b57',green:'#9cf26b'});
+Object.assign(GL,{
+ tuner:'M6 13A24 24 0 0 1 54 13M30 13L37 1.5M12 6.5L14.4 8.6M30 .8V4M48 6.5L45.6 8.6',
+ preamp:'M22 13V5.5A8 4.5 0 0 1 38 5.5V13M26.5 13V8.5M30 13V7M33.5 13V8.5M14 13H46',
+ dynamics:'M2 12.5H20Q26 12.5 32 8.6L58 1.8',
+ equalizer:'M0 9C9 9 11 2 17 2S25 9 31 9C37 9 39 12.5 45 12.5S53 9 60 9',
+ looper:'M30 7C26.5 1.5 17 1.5 17 7S26.5 12.5 30 7S43 1.5 43 7S33.5 12.5 30 7M43 7L46.5 4.5M43 7L46.5 9.5'
+});
+const PEDALS=[
+ {id:'tuner',name:'TUNER',finish:'graphite',accent:'lime',x:X0,y:ROWS[0],w:NW,glyph:'tuner',
+  knobs:['tunerRef:REFERENCE'],slider:{param:'tunerMute',labels:['MUTE','THRU'],width:110,y:290}},
+ {id:'preamp',name:'PREAMP',finish:'emerald',accent:'lime',x:X0+NW+GAP,y:ROWS[0],w:NW,glyph:'preamp',
+  knobs:['input:INPUT','warmth:WARMTH','body:BODY','air:AIR']},
+ {id:'dynamics',name:'DYNAMICS',finish:'titanium',accent:'teal',x:X0+2*(NW+GAP),y:ROWS[0],w:WW,glyph:'dynamics',wide:true,
+  knobs:['compress:COMPRESS','sustain:SUSTAIN','attack:ATTACK','release:RELEASE','compMix:PARALLEL','makeup:MAKEUP']},
+ {id:'equalizer',name:'EQUALIZER',finish:'jade',accent:'lime',x:X0,y:ROWS[1],w:WW,glyph:'equalizer',wide:true,
+  knobs:['eqBandFreq:FREQ','eqBandGain:GAIN','eqBandQ:Q / SLOPE'],
+  modes:{param:'eqBand',labels:['1','2','3','4','5'],xs:[60,112,164,216,268],y:188,caption:'BAND',lit:3},
+  button:{param:'eqExpand',label:'EXPAND',x:376,y:206}},
+ {id:'looper',name:'LOOPER',finish:'carbon',accent:'green',x:X0+2*(NW+GAP),y:ROWS[1],w:WW,glyph:'looper',wide:true,
+  knobs:['loopLevel1:LEVEL','loopLevel2:LEVEL','loopLevel3:LEVEL','loopLevel4:LEVEL'],
+  pads:{xs:[60,142,224,306],y:196},
+  smalls:[{param:'loopUndo',label:'UNDO',x:392,y:196},{param:'loopClear',label:'CLEAR',x:392,y:256}],
+  // Where the loops are recorded and played: before the amp or after it.
+  modes:{param:'loopPoint',labels:['PRE','POST'],xs:[372,412],y:292,lit:1},
+  stomps:[{label:'REC · PLAY',x:88,kind:'rec'},{label:'STOP',x:356,kind:'stop'}]}
+];
+const FOOTER={x:28,y:1040,w:944,h:128};
+
+// ── Screens ─────────────────────────────────────────────────────────────
+const SCREEN_WIDE={x:26,y:54,w:392,h:108},SCREEN_TUNER={x:22,y:54,w:178,h:104};
+function tunerScreenLive(sx,sy,w,h,acc){
+ let s='';const cx=sx+w/2,cy=sy+h-14,R=70;
+ for(let i=-5;i<=5;i++){const a=rad(i*9),x0=cx+Math.sin(a)*(R-8),y0=cy-Math.cos(a)*(R-8),x1=cx+Math.sin(a)*(R-(i%5?2:0)),y1=cy-Math.cos(a)*(R-(i%5?2:0));
+  s+=`<line x1="${r2(x0)}" y1="${r2(y0)}" x2="${r2(x1)}" y2="${r2(y1)}" stroke="${acc}" stroke-width="${i?1:1.6}" opacity="${i?.45:.95}"/>`}
+ const a=rad(4),nx=cx+Math.sin(a)*(R-4),ny=cy-Math.cos(a)*(R-4);
+ s+=`<line x1="${cx}" y1="${cy}" x2="${r2(nx)}" y2="${r2(ny)}" stroke="${acc}" stroke-width="4" opacity=".4" filter="url(#soft)"/><line x1="${cx}" y1="${cy}" x2="${r2(nx)}" y2="${r2(ny)}" stroke="${acc}" stroke-width="1.6"/>`;
+ s+=`<text x="${cx}" y="${sy+56}" class="lbl" font-size="30" fill="${acc}" text-anchor="middle" opacity=".95">A</text>`;
+ s+=`<text x="${sx+10}" y="${sy+17}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${acc}" opacity=".7">+4 CENTS</text><text x="${sx+w-10}" y="${sy+17}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${acc}" opacity=".7" text-anchor="end">440 HZ</text>`;
+ return s;
+}
+function meterLadder(x,y,w,n,fraction,acc,fromRight){
+ let s='';const step=w/n;
+ for(let i=0;i<n;i++){const on=fromRight?i>=n*(1-fraction):i<n*fraction,hot=!fromRight&&i>n*.86;
+  s+=`<rect x="${r2(x+i*step)}" y="${y}" width="${r2(step-1.6)}" height="9" rx="1" fill="${hot?ACCENT.red:fromRight?ACCENT.amber:acc}" opacity="${on?.95:.07}"/>`}
+ return s;
+}
+function dynamicsScreenLive(sx,sy,w,h,acc){
+ let s='';
+ const rows=[['IN',.62,false],['GR',.18,true],['OUT',.7,false]];
+ rows.forEach(([t,v,gr],i)=>{const y=sy+30+i*24;s+=`<text x="${sx+16}" y="${y+8}" class="lbl" font-size="8" letter-spacing="1.2" fill="${acc}" opacity=".75">${t}</text>`+meterLadder(sx+48,y,w-150,36,v,acc,gr)});
+ s+=`<text x="${sx+w-16}" y="${sy+21}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".7" text-anchor="end">LIFT</text>`;
+ s+=`<text x="${sx+w-16}" y="${sy+56}" class="lbl" font-size="22" fill="${acc}" text-anchor="end">+2.4</text><text x="${sx+w-16}" y="${sy+72}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${acc}" opacity=".6" text-anchor="end">DB</text>`;
+ s+=`<text x="${sx+w-16}" y="${sy+96}" class="lbl" font-size="8" letter-spacing="1.3" fill="${ACCENT.amber}" opacity=".85" text-anchor="end">GR -3.1</text>`;
+ return s;
+}
+function eqScreenLive(sx,sy,w,h,acc){
+ let s='';
+ for(let i=1;i<6;i++)s+=`<line x1="${r2(sx+w*i/6)}" y1="${sy+8}" x2="${r2(sx+w*i/6)}" y2="${sy+h-8}" stroke="${acc}" stroke-opacity=".08"/>`;
+ s+=`<line x1="${sx+8}" y1="${sy+h/2}" x2="${sx+w-8}" y2="${sy+h/2}" stroke="${acc}" stroke-opacity=".16"/>`;
+ const gains=[1.5,-1,2.6,4.2,-2],fs=[.08,.3,.5,.7,.9];
+ let d='';for(let i=0;i<=120;i++){const t=i/120;let g=0;fs.forEach((f,k)=>{g+=gains[k]*Math.exp(-Math.pow((t-f)/.075,2))});d+=`${i?'L':'M'}${r2(sx+10+t*(w-20))} ${r2(sy+h/2-g*7)}`}
+ s+=`<path d="${d}" fill="none" stroke="${acc}" stroke-width="4" opacity=".35" filter="url(#soft)"/><path d="${d}" fill="none" stroke="${acc}" stroke-width="1.6"/>`;
+ fs.forEach((f,k)=>{const x=sx+10+f*(w-20),y=sy+h/2-gains[k]*7;s+=`<circle cx="${r2(x)}" cy="${r2(y)}" r="${k===3?6:4.5}" fill="${k===3?acc:'#081110'}" stroke="${acc}" stroke-width="1.2"/><text x="${r2(x)}" y="${r2(y+2.6)}" class="lbl" font-size="6.4" fill="${k===3?'#081110':acc}" text-anchor="middle">${k+1}</text>`});
+ return s;
+}
+// Looper screen geometry, local to the screen: four lanes under a status line.
+const LOOP_SCREEN={lanes:{x:30,y:30,w:350,h:15,step:19},status:{y:19}};
+function looperScreenLive(sx,sy,w,h){
+ const S=LOOP_SCREEN,G=ACCENT.green,R=ACCENT.red,head=.62;let s='',seed=5;
+ const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+ s+=`<text x="${sx+14}" y="${sy+S.status.y}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${R}" opacity=".95">REC LOOP 2</text>`;
+ s+=`<text x="${sx+w/2}" y="${sy+S.status.y}" class="lbl" font-size="8" letter-spacing="1.4" fill="${G}" opacity=".55" text-anchor="middle">POST AMP</text>`;
+ s+=`<text x="${sx+w-14}" y="${sy+S.status.y}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${G}" opacity=".85" text-anchor="end">BAR 3 / 4</text>`;
+ const state=['play','rec','empty','empty'];
+ for(let k=0;k<4;k++){
+  const lx=sx+S.lanes.x,ly=sy+S.lanes.y+k*S.lanes.step,lw=S.lanes.w,lh=S.lanes.h,mid=ly+lh/2,c=state[k]==='rec'?R:G;
+  s+=`<text x="${sx+14}" y="${r2(mid+3)}" class="lbl" font-size="8" fill="${c}" opacity="${state[k]==='empty'?.25:.85}">${k+1}</text>`;
+  s+=`<rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="2" fill="${c}" opacity=".05"/>`;
+  if(state[k]==='empty')continue;
+  const until=state[k]==='rec'?head:1;
+  for(let i=0;i<88;i++){const t=i/88;if(t>until)break;const env=.25+.75*Math.abs(Math.sin(t*Math.PI*4+k))*(.5+.5*rnd());const hh=r2(env*lh*.46);
+   s+=`<rect x="${r2(lx+t*lw)}" y="${r2(mid-hh)}" width="2.4" height="${r2(hh*2)}" rx=".8" fill="${c}" opacity="${t<head?.85:.5}"/>`}
+ }
+ const px=sx+S.lanes.x+S.lanes.w*head;
+ s+=`<line x1="${r2(px)}" y1="${sy+S.lanes.y-3}" x2="${r2(px)}" y2="${sy+S.lanes.y+3*S.lanes.step+S.lanes.h+3}" stroke="#fff" stroke-width="3" opacity=".25" filter="url(#soft)"/><line x1="${r2(px)}" y1="${sy+S.lanes.y-3}" x2="${r2(px)}" y2="${sy+S.lanes.y+3*S.lanes.step+S.lanes.h+3}" stroke="#fff" stroke-width="1" opacity=".85"/>`;
+ return s;
+}
+
+// ── A pedal ─────────────────────────────────────────────────────────────
+function pedal(p){
+ const f=FIN[p.finish],acc=ACCENT[p.accent],ink=f.ink,w=p.w,h=PH,R=16,X=p.x,Y=p.y,P=p.id;
+ const lay={id:P,name:p.name,accent:acc,x:X,y:Y,w,h,knobs:[],stomps:[],slots:[],jewels:[]};
+ let s='',dyn='';
+ s+=`<rect x="${X+8}" y="${Y+18}" width="${w-16}" height="${h-8}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ s+=`<rect x="${X+3}" y="${Y+6}" width="${w-6}" height="${h-2}" rx="${R}" fill="#000" opacity=".7" filter="url(#contact)"/>`;
+ for(const jx of [X-7,X+w-3])s+=`<rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="24" rx="2.5" fill="#000" opacity=".5" filter="url(#soft)"/>`+`<rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="url(#bevel)"/><rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="#8e979b" opacity=".75"/><rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="none" stroke="rgba(0,0,0,.6)" stroke-width=".7"/>`;
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}"/></clipPath>`;
+ s+=`<g clip-path="url(#${clip})">`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#fin-${p.finish})"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity="${p.finish==='titanium'?.55:.42}" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-fine)" opacity=".22" style="mix-blend-mode:soft-light"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#coat-band)"/>`;
+ s+=`<path d="M${X} ${Y}H${r2(X+w*.62)}L${X} ${r2(Y+h*.46)}Z" fill="url(#coat-glare)"/>`;
+ s+=`<path d="M${r2(X+w*.62)} ${Y}H${r2(X+w*.66)}L${X} ${r2(Y+h*.49)}V${r2(Y+h*.46)}Z" fill="#fff" opacity=".05"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${X+.8}" y="${Y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.6"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="1"/>`;
+ s+=`<path d="M${X+R} ${Y+1.4}H${X+w-R}" stroke="url(#edge-hi)" stroke-width="1" opacity=".9"/>`;
+ for(const [sx,sy] of [[12,12],[w-12,12],[12,h-12],[w-12,h-12]])s+=screw(X+sx,Y+sy);
+ const cx=X+w/2,slotW=p.wide?168:104;
+ // Status lights, top and bottom. The looper also has red ones for recording.
+ [['top',20],['bottom',h-18]].forEach(([k,sy])=>{s+=statusSlot(cx,Y+sy,slotW);lay.slots.push([cx,Y+sy,slotW,7]);
+  sprite(`${P}.bar.${k}`,[cx-slotW/2-14,Y+sy-15,slotW+28,30],statusLit(cx,Y+sy,slotW,acc),P!=='looper');
+  if(P==='looper')sprite(`${P}.bar.${k}.rec`,[cx-slotW/2-14,Y+sy-15,slotW+28,30],statusLit(cx,Y+sy,slotW,ACCENT.red),true)});
+ s+=`<text x="${r2(cx+1.5)}" y="${Y+42}" class="lbl" font-size="7.6" letter-spacing="3.3" fill="${ink}" opacity=".62" text-anchor="middle">JEDIPALM</text>`;
+ // Knob positions per pedal.
+ const KNOB_AT={
+  tuner:[[111,214,25]],
+  preamp:NARROW_KNOBS.map(([x,y])=>[x,y,27]),
+  dynamics:[[52,232,22],[120,232,22],[188,232,22],[256,232,22],[324,232,22],[392,232,22]],
+  equalizer:[[94,252,25],[222,252,25],[350,252,25]],
+  looper:[[60,256,20],[142,256,20],[224,256,20],[306,256,20]]
+ };
+ p.knobs.forEach((k,i)=>{
+  const [param,label]=k.split(':'),[lx,ly,kr]=KNOB_AT[P][i],kx=X+lx,ky=Y+ly,v=[.35,.55,.42,.66,.3,.5][i];
+  s+=knobSocket(kx,ky,kr)+knobBody(kx,ky,kr)+`<text x="${r2(kx+.6)}" y="${r2(ky+kr+19)}" class="lbl" font-size="${kr<25?8:8.6}" letter-spacing="1.5" fill="${ink}" opacity=".88" text-anchor="middle">${label}</text>`;
+  lay.knobs.push({param,label,x:kx,y:ky,r:kr});
+  dyn+=knobArc(kx,ky,kr,v,acc)+knobPointer(kx,ky,kr,ARC0+(ARC1-ARC0)*v,acc);
+ });
+ if(p.slider){
+  const sx=X+(p.slider.cx??w/2),sy=Y+(p.slider.y??276),sl=sliderSlot(sx,sy,p.slider.width,p.slider.labels,ink);
+  s+=sl.svg;lay.slider={param:p.slider.param,labels:p.slider.labels,xs:sl.xs.map(r2),y:sy,x0:r2(sx-p.slider.width/2),x1:r2(sx+p.slider.width/2)};
+  sl.xs.forEach((lx,i)=>{const t=p.slider.labels[i],half=t.length*4.6+8;
+   sprite(`${P}.mode.${i}`,[lx-half,sy-21,half*2,14],`<text x="${r2(lx)}" y="${sy-11}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${acc}" text-anchor="middle">${t}</text>`,i===0)});
+  dyn+=sliderThumb(sl.xs[0],sy);
+ }
+ // Lamp rows: the equalizer's bands, the looper's PRE / POST.
+ if(p.modes){
+  const my=Y+p.modes.y;lay.modes={param:p.modes.param,labels:p.modes.labels,xs:p.modes.xs.map(x=>X+x),y:my,lampY:my+12};
+  if(p.modes.caption)s+=`<text x="${X+p.modes.xs[0]-16}" y="${my+15}" class="lbl" font-size="7.4" letter-spacing=".5" fill="${ink}" opacity=".55" text-anchor="end">${p.modes.caption}</text>`;
+  const half=Math.min(22,(p.modes.xs[1]-p.modes.xs[0])/2);
+  p.modes.labels.forEach((t,i)=>{const mx=X+p.modes.xs[i];s+=lampLabel(mx,my,t,ink)+lamp(mx,my+12);
+   sprite(`${P}.mode.${i}`,[mx-half,my-12,half*2,46],lampLabel(mx,my,t,acc,1)+lampLit(mx,my+12,acc),i===p.modes.lit)});
+ }
+ if(p.button){
+  const bx=X+p.button.x,by=Y+p.button.y;s+=pushButton(bx,by,1)+`<text x="${bx}" y="${r2(by-15)}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${ink}" opacity=".8" text-anchor="middle">${p.button.label}</text>`;
+  lay.buttons=[{param:p.button.param,label:p.button.label,x:bx,y:by,r:10.4}];
+  sprite(`${P}.button`,[bx-20,by-20,40,40],pushLit(bx,by,acc),false);
+ }
+ // The looper's four loop pads: a big cap in a light-pipe ring that shows
+ // the loop's state, and the loop's number above it.
+ if(p.pads){
+  lay.pads=[];
+  p.pads.xs.forEach((px0,k)=>{const px=X+px0,py=Y+p.pads.y;
+   s+=`<circle cx="${px}" cy="${py}" r="18.5" fill="#000" opacity=".6"/><circle cx="${px}" cy="${py}" r="18.5" fill="none" stroke="rgba(255,255,255,.12)" stroke-width=".8"/><circle cx="${px}" cy="${py}" r="16.4" fill="none" stroke="#0d1211" stroke-width="2.4"/>`;
+   s+=`<circle cx="${r2(px+1)}" cy="${r2(py+2.4)}" r="13.4" fill="#000" opacity=".7" filter="url(#soft)"/>`+ringWedges(px,py,10.6,13.2,.22,.95,6,72)+`<circle cx="${px}" cy="${py}" r="10.6" fill="url(#cap)"/>`+spun(px,py,10.6,18,.06)+`<circle cx="${px}" cy="${py}" r="10.6" fill="none" stroke="rgba(0,0,0,.55)" stroke-width=".6"/>`+
+    // The loop's number, engraved in the cap.
+    `<text x="${r2(px+.5)}" y="${r2(py+4.6)}" class="lbl" font-size="12.5" fill="#fff" opacity=".35" text-anchor="middle">${k+1}</text><text x="${px}" y="${r2(py+4)}" class="lbl" font-size="12.5" fill="#1d2326" opacity=".85" text-anchor="middle">${k+1}</text>`;
+   lay.pads.push({x:px,y:py,r:18.5});
+   const ring=(c,o)=>`<circle cx="${px}" cy="${py}" r="16.4" fill="none" stroke="${c}" stroke-width="7" opacity="${r2(.45*o)}" filter="url(#glow)"/><circle cx="${px}" cy="${py}" r="16.4" fill="none" stroke="${c}" stroke-width="2.2" opacity="${o}"/><circle cx="${px}" cy="${py}" r="16.4" fill="none" stroke="#fff" stroke-width=".6" opacity="${r2(.45*o)}"/>`;
+   sprite(`${P}.pad.${k}.play`,[px-30,py-30,60,60],ring(ACCENT.green,1),k===0);
+   sprite(`${P}.pad.${k}.rec`,[px-30,py-30,60,60],ring(ACCENT.red,1),k===1);
+   sprite(`${P}.pad.${k}.arm`,[px-30,py-30,60,60],ring(ACCENT.amber,1),false);
+  });
+ }
+ if(p.smalls){
+  lay.smalls=[];
+  p.smalls.forEach(b=>{const bx=X+b.x,by=Y+b.y;s+=pushButton(bx,by,.86)+`<text x="${bx}" y="${r2(by-16)}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${ink}" opacity=".8" text-anchor="middle">${b.label}</text>`;
+   lay.smalls.push({param:b.param,label:b.label,x:bx,y:by,r:9});
+   sprite(`${P}.${b.param}`,[bx-20,by-20,40,40],pushLit(bx,by,b.param==='loopClear'?ACCENT.red:ACCENT.amber),b.param==='loopUndo')});
+ }
+ // Name and glyph; the glyph lights with the pedal.
+ const two=(p.stomps||[]).length===2,titleY=two?338:(p.wide?336:330),fs=p.wide?34:30;
+ s+=`<text x="${r2(cx+fs*.1)}" y="${Y+titleY}" class="nm" font-size="${fs}" letter-spacing="${r2(fs*.2)}" fill="${ink}" text-anchor="middle">${p.name}</text>`;
+ const gy=Y+titleY+17,gs=p.wide?1.25:1.1;
+ s+=glyph(p.glyph,cx,gy,ink,gs,.28,false);
+ lay.glyph={key:p.glyph,x:cx,y:gy,scale:gs};
+ sprite(`${P}.glyph`,[cx-30*gs-10,gy-7*gs-10,60*gs+20,14*gs+20],glyph(p.glyph,cx,gy,acc,gs,1,true),true);
+ // Screens.
+ const SC=P==='tuner'?SCREEN_TUNER:p.wide?SCREEN_WIDE:null;
+ if(SC){
+  const sx=X+SC.x,sy=Y+SC.y,sw=SC.w,sh=SC.h;s+=screenFrame(sx,sy,sw,sh);lay.screen={x:sx,y:sy,w:sw,h:sh};
+  if(P==='tuner')dyn+=tunerScreenLive(sx,sy,sw,sh,acc);
+  if(P==='dynamics')dyn+=dynamicsScreenLive(sx,sy,sw,sh,acc);
+  if(P==='equalizer')dyn+=eqScreenLive(sx,sy,sw,sh,acc);
+  if(P==='looper'){dyn+=looperScreenLive(sx,sy,sw,sh);lay.screen.lanes=LOOP_SCREEN.lanes;lay.screen.status=LOOP_SCREEN.status}
+  dyn+=screenSheen(sx,sy,sw,sh);
+ }
+ // Footswitches: one engage switch, or the looper's REC · PLAY and STOP.
+ const stomps=p.stomps||[{label:'',x:w/2}];
+ stomps.forEach((st,i)=>{
+  const fx=X+st.x,fy=Y+394,kind=st.kind||'engage';s+=footswitch(fx,fy);
+  const stomp={label:st.label,kind,x:fx,y:fy,r:25};
+  if(kind==='engage')sprite(`${P}.ring`,[fx-31,fy-31,62,62],footRing(fx,fy,acc),true);
+  if(p.stomps){
+   const jy=Y+346;s+=jewel(fx,jy);stomp.jewel=[fx,jy];
+   const left=i===0,off=33;s+=`<text x="${r2(left?fx+off:fx-off)}" y="${fy+3}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${ink}" opacity=".75" text-anchor="${left?'start':'end'}">${st.label}</text>`;
+   if(kind==='rec'){sprite(`${P}.jewel.rec`,[fx-22,jy-22,44,44],jewelLit(fx,jy,ACCENT.red),true);sprite(`${P}.jewel.play`,[fx-22,jy-22,44,44],jewelLit(fx,jy,ACCENT.green),false);
+    sprite(`${P}.ring.rec`,[fx-31,fy-31,62,62],footRing(fx,fy,ACCENT.red),true);sprite(`${P}.ring.play`,[fx-31,fy-31,62,62],footRing(fx,fy,ACCENT.green),false)}
+   if(kind==='stop')sprite(`${P}.jewel.stop`,[fx-22,jy-22,44,44],jewelLit(fx,jy,ACCENT.amber),false);
+  }
+  lay.stomps.push(stomp);
+ });
+ L.pedals.push(lay);
+ return {s,dyn};
+}
+
+// ── Footer rail: the click, the looper's clock and the output ───────────
+function footer(){
+ const {x,y,w,h}=FOOTER;let s='',dyn='';
+ s+=`<rect x="${x+6}" y="${y+12}" width="${w-12}" height="${h-6}" rx="14" fill="#000" opacity=".8" filter="url(#drop)"/>`;
+ const clip=id('clip');s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/></clipPath><g clip-path="url(#${clip})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rail)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".35" style="mix-blend-mode:overlay"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)"/></g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="13.2" fill="none" stroke="url(#bevel)" stroke-width="1.4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="none" stroke="rgba(0,0,0,.75)"/>`;
+ for(const sx of [x+14,x+w-14])for(const sy of [y+14,y+h-14])s+=screw(sx,sy);
+ const ink='#d9e6e2',cy=y+h/2-4,lay={trims:[]};
+ for(const [param,label,tx,acc] of [['loopClick','CLICK',x+92,ACCENT.green],['output','OUTPUT',x+w-92,ACCENT.teal]]){
+  s+=knobSocket(tx,cy,24)+knobBody(tx,cy,24)+`<text x="${tx}" y="${cy+46}" class="lbl" font-size="8.4" letter-spacing="1.6" fill="${ink}" opacity=".8" text-anchor="middle">${label}</text>`;
+  lay.trims.push({param,label,x:tx,y:cy,r:24});
+  dyn+=knobArc(tx,cy,24,.5,acc)+knobPointer(tx,cy,24,0,acc);
+ }
+ // 3.1: the click's ON switch beside its knob, and EXPORT beside OUTPUT, as
+ // small push buttons like the looper's UNDO and CLEAR.
+ lay.smalls=[];
+ for(const [param,label,bx,acc,show] of [['loopClickOn','ON',x+163,ACCENT.green,true],['loopExport','EXPORT',x+w-163,ACCENT.amber,false]]){
+  s+=pushButton(bx,cy,.86)+`<text x="${bx}" y="${r2(cy-16)}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${ink}" opacity=".8" text-anchor="middle">${label}</text>`;
+  lay.smalls.push({param,label,x:bx,y:cy,r:9});
+  sprite(`footer.${param}`,[bx-20,cy-20,40,40],pushLit(bx,cy,acc),show);
+ }
+ const win=(wx,label,param,value)=>{s+=`<text x="${wx}" y="${y+28}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${ink}" opacity=".7" text-anchor="middle">${label}</text>`+screenFrame(wx-62,y+40,124,40);lay[param]={x:wx-62,y:y+40,w:124,h:40};dyn+=`<text x="${wx}" y="${y+66}" class="lbl" font-size="15" letter-spacing="2" fill="${ACCENT.green}" text-anchor="middle">${value}</text>`};
+ win(x+266,'COUNT IN','loopCount','8 BEATS');win(x+w-266,'LOOP LENGTH','loopBars','4 BARS');
+ const tx=x+w/2;s+=`<text x="${tx}" y="${y+28}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${ink}" opacity=".7" text-anchor="middle">TEMPO</text>`+screenFrame(tx-84,y+40,168,52);
+ const seg={x:tx-84+18,y:y+40+12,w:18,h:28,step:26,count:4};
+ s+=segText(seg.x,seg.y,seg.w,seg.h,seg.step,'888.8',ACCENT.green,true);lay.tempo={x:tx-84,y:y+40,w:168,h:52,segments:seg};
+ s+=`<text x="${tx}" y="${y+h-12}" class="lbl" font-size="7" letter-spacing="1.3" fill="${ink}" opacity=".5" text-anchor="middle">TAP OR DRAG  ·  LOCKS WHILE LOOPS PLAY</text>`;
+ dyn+=`<g opacity=".55" filter="url(#soft)">${segText(seg.x,seg.y,seg.w,seg.h,seg.step,'120.0',ACCENT.green,false)}</g>`+segText(seg.x,seg.y,seg.w,seg.h,seg.step,'120.0',ACCENT.green,false);
+ L.footer=lay;
+ return {s,dyn};
+}
+
+// The section header is painted live by the editor (jedipalm::SectionHeader);
+// the preview mirrors it so the board can be judged in place.
+function headerMock(){
+ const teal='#75dfda',muted='#96b3b0';let s='';
+ s+=`<text x="20" y="20" class="ui" font-size="10" fill="${teal}">J E D I P A L M</text><text x="20" y="66" class="nm" font-size="44" fill="#e7efe5">LIFEBLOOD</text>`;
+ s+=`<text x="270" y="21" class="ui" font-size="9" fill="${muted}">PRESET / CURRENT SESSION</text>`;
+ s+=`<rect x="270.5" y="30.5" width="269" height="33" rx="4" fill="#071315" stroke="#31595a"/><text x="280" y="52" class="ui" font-size="14" fill="#e1ede6">Clean Bloom</text><path d="M516 44.6L522 50L528 44.6" fill="none" stroke="#d4e7e3" stroke-width="1.8"/>`;
+ const btn=(x,w,t)=>`<rect x="${x+.5}" y="30.5" width="${w-1}" height="33" rx="4" fill="#162b2e" stroke="#31595a"/><text x="${x+w/2}" y="51.5" class="ui" font-size="13" fill="#d4e7e3" text-anchor="middle">${t}</text>`;
+ s+=btn(552,64,'SAVE')+btn(882,96,'SETUP');
+ [[634,'INPUT',-14],[752,'OUTPUT',-9]].forEach(([x,t,db])=>{s+=`<text x="${x+52}" y="23" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${t}</text>`;
+  for(let i=0;i<26;i++){const on=db>=-60+(i+1)*60/26;s+=`<rect x="${x+i*4}" y="34" width="2.8" height="8" fill="${i>23?'#ff7866':teal}" opacity="${on?.95:.15}"/>`}
+  s+=`<text x="${x+52}" y="59" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${db.toFixed(1)} dBFS</text>`});
+ return s;
+}
+
+let svg='',size=[SURFACE.w,SURFACE.h];
+if(PREVIEW||MODE==='plate'||LITSHEET){
+ let base=stage(),dyn='';
+ for(const p of PEDALS){const r=pedal(p);base+=r.s;dyn+=r.dyn}
+ const f=footer();base+=f.s;dyn+=f.dyn;
+ L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.box[2],h:t.box[3]}));
+ const vignette=`<rect width="${SURFACE.w}" height="${SURFACE.h}" fill="url(#vignette)" pointer-events="none"/>`;
+ if(LITSHEET){
+  const width=1000,height=pack(SPRITES,width);size=[width,height];
+  let cells='';
+  for(const t of SPRITES){const [cx,cy,cw,ch]=t.cell,c=id('cell');
+   cells+=`<clipPath id="${c}"><rect x="${cx}" y="${cy}" width="${cw}" height="${ch}"/></clipPath><g clip-path="url(#${c})"><g transform="translate(${r2(cx-t.box[0])} ${r2(cy-t.box[1])})">${t.svg}</g></g>`;}
+  L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.cell[2],h:t.cell[3],sx:t.cell[0],sy:t.cell[1]}));
+  L.sheet={w:width,h:height};
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${defs()}</defs>${cells}</svg>`;
+ }else{
+  const lit=PREVIEW?SPRITES.filter(t=>t.show).map(t=>t.svg).join(''):'';
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${SURFACE.w}" height="${SURFACE.h}" viewBox="0 0 ${SURFACE.w} ${SURFACE.h}"><defs>${defs()}</defs>${base}${vignette}${lit}${PREVIEW?dyn+headerMock():''}</svg>`;
+ }
+}else if(MODE==='thumb'){
+ size=[24,24];
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><defs>${defs()}</defs>${sliderThumb(12,11)}</svg>`;
+ L.thumb={w:24,h:24,cx:12,cy:11};
+}
+document.getElementById('root').innerHTML=readableMarkup(svg);
+L.size=size;L.seg7=SEG7;L.digits=DIGITS;L.arc=[ARC0,ARC1];L.loopScreen=LOOP_SCREEN;L.glyphs=GL;
+const done=()=>{document.body.setAttribute('data-layout',JSON.stringify(L))};
+document.fonts.ready.then(()=>setTimeout(done,80));setTimeout(done,3000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+JediPalm Free License
+
+Version 1.0, December 2026
+Copyright (c) 2026 CrewXi LLC d/b/a JediPalm. All rights reserved.
+
+This license covers the JediPalm software: Monolith, Lifeblood, Revenant,
+Spectre, Aftermath and the Complete Chain, their source code, and the artwork,
+presets and amp models that come with them ("the Software").
+
+1. What you may do, free of charge
+
+   a. Use the Software, on any number of computers, for personal and commercial
+      audio production. Your music stays yours. No account, activation code or
+      internet connection is needed.
+   b. Read the source code.
+   c. Build the Software from the source code, and change it, for your own use.
+
+2. What you may not do
+
+   a. Redistribute the Software. You may not publish, upload, mirror, sell,
+      rent, sublicense, bundle or otherwise give anyone a copy of the Software,
+      in whole or in part, changed or unchanged, as source code or as built
+      apps and plugins. This includes the artwork, presets and amp models on
+      their own. To share JediPalm, share the link: https://jedipalm.com
+   b. Use the JediPalm name, the product names or the logos for anything you
+      build or change, in a way that suggests it comes from JediPalm.
+   c. Remove or change the copyright and license notices.
+
+   A fork that a code-hosting site's own terms let you make on that site, so
+   that you can propose a change, is not a breach of 2a while it stays on that
+   site with this license in place.
+
+3. Changes you send us
+
+   If you send JediPalm a change (for example a pull request), you give JediPalm
+   a permanent, worldwide, free right to use, change and distribute it as part
+   of the Software, under this license or any other.
+
+4. Other people's parts
+
+   The Software is built with parts written by others. Each keeps its own
+   license, listed in THIRD_PARTY_NOTICES.md, and this license does not change
+   what those licenses give you. Building the Software yourself needs your own
+   right to use those parts, including the JUCE framework.
+
+5. Earlier versions
+
+   This license does not take back anything granted with an earlier version of
+   the Software under different terms.
+
+6. No warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE AND NON-INFRINGEMENT. TO THE EXTENT THE LAW ALLOWS, JEDIPALM IS NOT
+   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR
+   ITS USE.
+
+7. Ending
+
+   This license ends for you if you break it. JediPalm may publish new versions
+   of this license; a version of the Software stays under the license it was
+   released with.
+
+Questions, and requests to do something this license does not allow:
+chisholm@jedipalm.com

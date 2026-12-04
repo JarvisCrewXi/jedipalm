@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Revenant V3 board</title>
+<!--
+ Revenant V3 artwork, drawn as vector and rendered by headless Chrome
+ (build.py). One page produces every asset, selected by ?mode=:
+   preview  the board as it looks engaged, for review
+   plate    the static board the editor draws first: every lamp unlit, no
+            pointers, no thumbs, no screen content
+   lit      every lamp, bar, ring and lit legend, each in its own cell of a
+            transparent sprite sheet; the editor lays a cell over the plate
+            when the thing it shows is on
+   thumb    the slide-switch thumb
+ Everything that varies continuously (pointers, value arcs, thumbs, screens)
+ is drawn live by the editor. The layout that places the art is published on
+ the page and turned into Layout.h, so the editor's controls sit exactly on
+ the hardware they belong to.
+-->
+<style>
+@font-face{font-family:"Anton";src:url(data:font/ttf;base64,{{ANTON}}) format("truetype");font-display:block}
+@font-face{font-family:"Oxanium";src:url(data:font/ttf;base64,{{OXANIUM}}) format("truetype");font-weight:200 800;font-display:block}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+svg{display:block}
+.lbl{font-family:"Oxanium",sans-serif;font-weight:600}
+.nm{font-family:"Anton",sans-serif}
+.ui{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(()=>{
+{{PARTS}}
+const PEDALS=[
+ {id:'chorus',name:'CHORUS',finish:'teal',accent:'lime',x:X0,y:ROWS[0],w:NW,glyph:'chorus',
+  knobs:['chorusRate:RATE','chorusDepth:DEPTH','chorusMix:MIX','chorusTone:TONE'],slider:{param:'chorusMode',labels:['VINT','LUSH','DIM'],width:124}},
+ {id:'flanger',name:'FLANGER',finish:'titanium',accent:'teal',x:X0+NW+GAP,y:ROWS[0],w:NW,glyph:'flanger',
+  knobs:['flangerRate:RATE','flangerDepth:DEPTH','flangerRegen:REGEN','flangerManual:MANUAL'],slider:{param:'flangerMode',labels:['JET','T-ZERO','BARBER'],width:136}},
+ {id:'delay',name:'DELAY',finish:'graphite',accent:'lime',x:X0+2*(NW+GAP),y:ROWS[0],w:WW,glyph:'delay',wide:true,
+  knobs:['delayTime:TIME','delayFeedback:FEEDBACK','delayTone:TONE','delayMix:MIX'],slider:{param:'delayMode',labels:['ANALOG','TAPE','DIGITAL'],width:176,cx:186,y:288},
+  button:{param:'delaySync',label:'SYNC',x:372,y:288},stomps:[{label:'ENGAGE',x:88},{label:'TAP',x:356,kind:'tap'}]},
+ {id:'velvet',name:'VELVET',finish:'oxblood',accent:'amber',x:X0,y:ROWS[1],w:NW,glyph:'velvet',
+  knobs:['velvetDrive:DRIVE','velvetBody:SCOOP','velvetSmooth:SMOOTH','velvetMix:MIX']},
+ {id:'tremolo',name:'TREMOLO',finish:'olive',accent:'lime',x:X0+NW+GAP,y:ROWS[1],w:NW,glyph:'tremolo',
+  knobs:['tremRate:RATE','tremDepth:DEPTH','tremShape:SHAPE','tremSpread:SPREAD'],slider:{param:'tremMode',labels:['OPTIC','BIAS','HARM'],width:128},
+  button:{param:'tremSync',label:'SYNC',x:111,y:147,small:true}},
+ {id:'wraith',name:'WRAITH',finish:'midnight',accent:'cyan',x:X0+2*(NW+GAP),y:ROWS[1],w:WW,glyph:'wraith',wide:true,
+  knobs:['wraithLevel:MIX','wraithDecay:DECAY','wraithBloom:BLOOM','wraithShimmer:SHIMMER','wraithTone:GLASS'],
+  modes:{param:'wraithMode',labels:['PLATE','HALL','CATHEDRAL'],xs:[70,158,246],y:188},
+  lamp:{param:'wraithDuck',label:'DUCK',x:374,divider:310},stomps:[{label:'ENGAGE',x:88},{label:'FREEZE',x:356,kind:'freeze'}]}
+];
+const FOOTER={x:28,y:1040,w:944,h:128};
+// Delay readout geometry, local to the screen.
+const DELAY_SCREEN={x:26,y:54,w:392,h:108,big:{x:22,y:36,w:34,h:56,step:46,count:4},bpm:{x:282,y:12,w:13,h:21,step:18,count:4},bars:{x:236,y:94,w:12,step:18,count:8,max:44}};
+function delayScreenStatic(sx,sy,acc,ink){
+ const S=DELAY_SCREEN;let s='';
+ s+=segText(sx+S.big.x,sy+S.big.y,S.big.w,S.big.h,S.big.step,'8888',acc,true);
+ s+=`<text x="${r2(sx+S.big.x+S.big.step*4+2)}" y="${sy+S.big.y+S.big.h}" class="lbl" font-size="10" letter-spacing="1.5" fill="${acc}" opacity=".35">MS</text>`;
+ s+=segText(sx+S.bpm.x,sy+S.bpm.y,S.bpm.w,S.bpm.h,S.bpm.step,'888.8',acc,true);
+ s+=`<text x="${r2(sx+S.bpm.x+S.bpm.step*4+4)}" y="${sy+S.bpm.y+S.bpm.h}" class="lbl" font-size="7" letter-spacing="1.2" fill="${acc}" opacity=".35">BPM</text>`;
+ for(let i=0;i<S.bars.count;i++)s+=`<rect x="${sx+S.bars.x+i*S.bars.step}" y="${sy+S.bars.y-S.bars.max}" width="${S.bars.w}" height="${S.bars.max}" rx="1.5" fill="${acc}" opacity=".06"/>`;
+ return s;
+}
+function delayScreenLive(sx,sy,acc){
+ const S=DELAY_SCREEN;let s=`<g filter="url(#none)">`;
+ const glowText=(inner)=>`<g opacity=".55" filter="url(#soft)">${inner}</g>${inner}`;
+ s+=glowText(segText(sx+S.big.x,sy+S.big.y,S.big.w,S.big.h,S.big.step,' 375',acc,false));
+ s+=glowText(segText(sx+S.bpm.x,sy+S.bpm.y,S.bpm.w,S.bpm.h,S.bpm.step,'120.0',acc,false));
+ s+=`<text x="${sx+22}" y="${sy+24}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".8">TAPE  ·  SYNC 1/8</text>`;
+ for(let i=0;i<S.bars.count;i++){const hh=S.bars.max*Math.pow(.74,i);s+=`<rect x="${sx+S.bars.x+i*S.bars.step}" y="${r2(sy+S.bars.y-hh)}" width="${S.bars.w}" height="${r2(hh)}" rx="1.5" fill="${acc}" opacity="${r2(1-i*.1)}"/>`}
+ return s+'</g>';
+}
+function wraithScreenLive(sx,sy,w,h,acc){
+ let s=`<ellipse cx="${sx+w/2}" cy="${sy+h*.56}" rx="${w*.42}" ry="${h*.3}" fill="${acc}" opacity=".12" filter="url(#glow-wide)"/>`,seed=11;
+ const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647},g=()=>{let t=0;for(let i=0;i<4;i++)t+=rnd();return (t-2)/2};
+ for(let i=0;i<190;i++){const x=sx+w/2+g()*w*.46,y=sy+h*.58+g()*h*.36,r=.5+rnd()*1.6,op=.2+rnd()*.8,c=rnd()>.28?acc:'#effcff';if(x<sx+8||x>sx+w-8||y<sy+26||y>sy+h-6)continue;
+  s+=`<circle cx="${r2(x)}" cy="${r2(y)}" r="${r2(r)}" fill="${c}" opacity="${r2(op)}"/>`;if(r>1.6)s+=`<circle cx="${r2(x)}" cy="${r2(y)}" r="${r2(r*2.6)}" fill="${c}" opacity="${r2(op*.25)}" filter="url(#soft)"/>`}
+ s+=`<text x="${sx+16}" y="${sy+21}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".9">PLATE</text><text x="${sx+w-16}" y="${sy+21}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".65" text-anchor="end">DECAY 3.5 S</text>`;
+ return s;
+}
+
+// ── A pedal ─────────────────────────────────────────────────────────────
+function pedal(p){
+ const f=FIN[p.finish],acc=ACCENT[p.accent],ink=f.ink,w=p.w,h=PH,R=16,X=p.x,Y=p.y,P=p.id;
+ const lay={id:P,name:p.name,accent:acc,x:X,y:Y,w,h,knobs:[],stomps:[],slots:[],jewels:[]};
+ let s='',dyn='';
+ // Drop and contact shadows, then the jacks that stand proud of the sides.
+ s+=`<rect x="${X+8}" y="${Y+18}" width="${w-16}" height="${h-8}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ s+=`<rect x="${X+3}" y="${Y+6}" width="${w-6}" height="${h-2}" rx="${R}" fill="#000" opacity=".7" filter="url(#contact)"/>`;
+ for(const jx of [X-7,X+w-3])s+=`<rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="24" rx="2.5" fill="#000" opacity=".5" filter="url(#soft)"/>`+`<rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="url(#bevel)"/><rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="#8e979b" opacity=".75"/><rect x="${jx}" y="${r2(Y+h*.2)}" width="10" height="22" rx="2.5" fill="none" stroke="rgba(0,0,0,.6)" stroke-width=".7"/>`;
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}"/></clipPath>`;
+ s+=`<g clip-path="url(#${clip})">`;
+ // Anodised colour, the brushed grain, the clear coat's band and glare.
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#fin-${p.finish})"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity="${p.finish==='titanium'?.55:.42}" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-fine)" opacity=".22" style="mix-blend-mode:soft-light"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#coat-band)"/>`;
+ s+=`<path d="M${X} ${Y}H${r2(X+w*.62)}L${X} ${r2(Y+h*.46)}Z" fill="url(#coat-glare)"/>`;
+ s+=`<path d="M${r2(X+w*.62)} ${Y}H${r2(X+w*.66)}L${X} ${r2(Y+h*.49)}V${r2(Y+h*.46)}Z" fill="#fff" opacity=".05"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${X+.8}" y="${Y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.6"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="1"/>`;
+ s+=`<path d="M${X+R} ${Y+1.4}H${X+w-R}" stroke="url(#edge-hi)" stroke-width="1" opacity=".9"/>`;
+ for(const [sx,sy] of [[12,12],[w-12,12],[12,h-12],[w-12,h-12]])s+=screw(X+sx,Y+sy);
+ const cx=X+w/2,slotW=p.wide?168:104;
+ // Status lights, top and bottom: lit while the pedal is engaged.
+ [['top',20],['bottom',h-18]].forEach(([k,sy])=>{s+=statusSlot(cx,Y+sy,slotW);lay.slots.push([cx,Y+sy,slotW,7]);
+  sprite(`${P}.bar.${k}`,[cx-slotW/2-14,Y+sy-15,slotW+28,30],statusLit(cx,Y+sy,slotW,acc),true)});
+ s+=`<text x="${r2(cx+1.5)}" y="${Y+42}" class="lbl" font-size="7.6" letter-spacing="3.3" fill="${ink}" opacity=".62" text-anchor="middle">JEDIPALM</text>`;
+ // Knobs: socket and body in the plate; pointer and value arc are live.
+ const knobAt=p.wide?{4:[[70,208],[170,208],[274,208],[374,208]],5:[[56,250],[139,250],[222,250],[305,250],[388,250]],6:[[52,250],[120,250],[188,250],[256,250],[324,250],[392,250]]}[p.knobs.length]:NARROW_KNOBS;
+ const kr=p.wide&&p.knobs.length>5?22:p.wide&&p.knobs.length>4?24:27;
+ p.knobs.forEach((k,i)=>{
+  const [param,label]=k.split(':'),[lx,ly]=knobAt[i],kx=X+lx,ky=Y+ly,v=[.35,.55,.42,.66,.3,.5][i];
+  s+=knobSocket(kx,ky,kr)+knobBody(kx,ky,kr)+`<text x="${r2(kx+.6)}" y="${r2(ky+kr+19)}" class="lbl" font-size="${kr<25?8:8.6}" letter-spacing="1.5" fill="${ink}" opacity=".88" text-anchor="middle">${label}</text>`;
+  lay.knobs.push({param,label,x:kx,y:ky,r:kr});
+  dyn+=knobArc(kx,ky,kr,v,acc)+knobPointer(kx,ky,kr,ARC0+(ARC1-ARC0)*v,acc);
+ });
+ // Mode slider: track and dim legends in the plate, a lit legend per position.
+ if(p.slider){
+  const sx=X+(p.slider.cx??w/2),sy=Y+(p.slider.y??276),sl=sliderSlot(sx,sy,p.slider.width,p.slider.labels,ink);
+  s+=sl.svg;lay.slider={param:p.slider.param,labels:p.slider.labels,xs:sl.xs.map(r2),y:sy,x0:r2(sx-p.slider.width/2),x1:r2(sx+p.slider.width/2)};
+  sl.xs.forEach((lx,i)=>{const t=p.slider.labels[i],half=t.length*4.6+8;
+   sprite(`${P}.mode.${i}`,[lx-half,sy-21,half*2,14],`<text x="${r2(lx)}" y="${sy-11}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${acc}" text-anchor="middle">${t}</text>`,i===1)});
+  dyn+=sliderThumb(sl.xs[1],sy);
+ }
+ // Wraith's mode lamps and its separate DUCK lamp.
+ if(p.modes){
+  const my=Y+p.modes.y;lay.modes={param:p.modes.param,labels:p.modes.labels,xs:p.modes.xs.map(x=>X+x),y:my,lampY:my+12};
+  p.modes.labels.forEach((t,i)=>{const mx=X+p.modes.xs[i],half=Math.max(t.length*5.4+10,22);s+=lampLabel(mx,my,t,ink)+lamp(mx,my+12);
+   sprite(`${P}.mode.${i}`,[mx-half,my-12,half*2,46],lampLabel(mx,my,t,acc,1)+lampLit(mx,my+12,acc),i===0)});
+ }
+ if(p.lamp){
+  const lx=X+p.lamp.x,ly=Y+p.modes.y,half=Math.max(p.lamp.label.length*5.4+10,22);s+=lampLabel(lx,ly,p.lamp.label,ink)+lamp(lx,ly+12);
+  s+=`<line x1="${X+p.lamp.divider}" y1="${ly-12}" x2="${X+p.lamp.divider}" y2="${ly+18}" stroke="#000" stroke-opacity=".45" stroke-width="1.4"/><line x1="${X+p.lamp.divider+1.2}" y1="${ly-12}" x2="${X+p.lamp.divider+1.2}" y2="${ly+18}" stroke="#fff" stroke-opacity=".1" stroke-width=".8"/>`;
+  lay.lamp={param:p.lamp.param,label:p.lamp.label,x:lx,y:ly,lampY:ly+12};
+  sprite(`${P}.lamp`,[lx-half,ly-12,half*2,46],lampLabel(lx,ly,p.lamp.label,acc,1)+lampLit(lx,ly+12,acc),false);
+ }
+ // SYNC push buttons with an LED in the cap.
+ if(p.button){
+  const k=p.button.small?.86:1,bx=X+p.button.x,by=Y+p.button.y;s+=pushButton(bx,by,k)+`<text x="${bx}" y="${r2(by-15)}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${ink}" opacity=".8" text-anchor="middle">${p.button.label}</text>`;
+  lay.button={param:p.button.param,label:p.button.label,x:bx,y:by,r:r2(10.4*k)};
+  sprite(`${P}.button`,[bx-20,by-20,40,40],pushLit(bx,by,acc),p.button.param==='delaySync');
+ }
+ // Name and glyph; the glyph lights with the pedal.
+ const titleY=p.wide?(p.modes?338:340):330,fs=p.wide?34:30;
+ s+=`<text x="${r2(cx+fs*.1)}" y="${Y+titleY}" class="nm" font-size="${fs}" letter-spacing="${r2(fs*.2)}" fill="${ink}" text-anchor="middle">${p.name}</text>`;
+ const gy=Y+titleY+17,gs=p.wide?1.25:1.1;
+ s+=glyph(p.glyph,cx,gy,ink,gs,.28,false);
+ lay.glyph={key:p.glyph,x:cx,y:gy,scale:gs};
+ sprite(`${P}.glyph`,[cx-30*gs-10,gy-7*gs-10,60*gs+20,14*gs+20],glyph(p.glyph,cx,gy,acc,gs,1,true),true);
+ // Screens.
+ if(p.wide){
+  const sx=X+26,sy=Y+54,sw=392,sh=108;s+=screenFrame(sx,sy,sw,sh);lay.screen={x:sx,y:sy,w:sw,h:sh};
+  if(P==='delay'){
+   const S=DELAY_SCREEN;s+=delayScreenStatic(sx,sy,acc,ink);lay.screen.segments=S;
+   const msX=sx+S.big.x+S.big.step*4+2,msY=sy+S.big.y+S.big.h,bpmX=sx+S.bpm.x+S.bpm.step*4+4,bpmY=sy+S.bpm.y+S.bpm.h;
+   sprite('delay.units',[msX-2,bpmY-10,bpmX-msX+26,msY-bpmY+14],`<text x="${r2(msX)}" y="${msY}" class="lbl" font-size="10" letter-spacing="1.5" fill="${acc}">MS</text><text x="${r2(bpmX)}" y="${bpmY}" class="lbl" font-size="7" letter-spacing="1.2" fill="${acc}">BPM</text>`,true);
+   dyn+=delayScreenLive(sx,sy,acc);
+  }else dyn+=wraithScreenLive(sx,sy,sw,sh,acc);
+ }
+ // Footswitches; the wide pedals carry two, each with a jewel above.
+ const stomps=p.stomps||[{label:'',x:w/2}];
+ stomps.forEach((st,i)=>{
+  const fx=X+st.x,fy=Y+394,kind=st.kind||'engage';s+=footswitch(fx,fy);
+  const stomp={label:st.label,kind,x:fx,y:fy,r:25};
+  if(kind==='engage')sprite(`${P}.ring`,[fx-31,fy-31,62,62],footRing(fx,fy,acc),true);
+  if(p.stomps){
+   const jy=Y+346;s+=jewel(fx,jy);stomp.jewel=[fx,jy];
+   const left=i===0,off=kind==='freeze'?42:33;s+=`<text x="${r2(left?fx+off:fx-off)}" y="${fy+3}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${ink}" opacity=".75" text-anchor="${left?'start':'end'}">${st.label}</text>`;
+   sprite(`${P}.jewel.${kind}`,[fx-22,jy-22,44,44],jewelLit(fx,jy,acc),true);
+   if(kind==='freeze'){
+    s+=`<circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="rgba(0,0,0,.6)" stroke-width="3"/><circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>`;
+    sprite(`${P}.freezeRing`,[fx-44,fy-44,88,88],`<circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="${acc}" stroke-width="7" opacity=".35" filter="url(#glow)"/><circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="${acc}" stroke-width="1.6"/>`,true);
+   }
+  }
+  lay.stomps.push(stomp);
+ });
+ if(p.wide)dyn+=screenSheen(X+26,Y+54,392,108);
+ L.pedals.push(lay);
+ return {s,dyn};
+}
+
+// ── Footer rail: trims, tempo and sync divisions ─────────────────────────
+function footer(){
+ const {x,y,w,h}=FOOTER;let s='',dyn='';
+ s+=`<rect x="${x+6}" y="${y+12}" width="${w-12}" height="${h-6}" rx="14" fill="#000" opacity=".8" filter="url(#drop)"/>`;
+ const clip=id('clip');s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/></clipPath><g clip-path="url(#${clip})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rail)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".35" style="mix-blend-mode:overlay"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)"/></g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="13.2" fill="none" stroke="url(#bevel)" stroke-width="1.4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="none" stroke="rgba(0,0,0,.75)"/>`;
+ for(const sx of [x+14,x+w-14])for(const sy of [y+14,y+h-14])s+=screw(sx,sy);
+ const ink='#d9e6e2',cy=y+h/2-4,lay={trims:[]};
+ for(const [param,label,tx] of [['input','INPUT',x+92],['output','OUTPUT',x+w-92]]){
+  s+=knobSocket(tx,cy,24)+knobBody(tx,cy,24)+`<text x="${tx}" y="${cy+46}" class="lbl" font-size="8.4" letter-spacing="1.6" fill="${ink}" opacity=".8" text-anchor="middle">${label}</text>`;
+  lay.trims.push({param,label,x:tx,y:cy,r:24});
+  dyn+=knobArc(tx,cy,24,.5,ACCENT.teal)+knobPointer(tx,cy,24,0,ACCENT.teal);
+ }
+ // Two division windows and the tempo readout between them.
+ const win=(wx,label,param)=>{s+=`<text x="${wx}" y="${y+28}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${ink}" opacity=".7" text-anchor="middle">${label}</text>`+screenFrame(wx-62,y+40,124,40);lay[param]={x:wx-62,y:y+40,w:124,h:40};dyn+=`<text x="${wx}" y="${y+66}" class="lbl" font-size="15" letter-spacing="2" fill="${ACCENT.lime}" text-anchor="middle">1/8</text>`};
+ win(x+266,'TREMOLO SYNC','tremDiv');win(x+w-266,'DELAY SYNC','delayDiv');
+ const tx=x+w/2;s+=`<text x="${tx}" y="${y+28}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${ink}" opacity=".7" text-anchor="middle">TEMPO</text>`+screenFrame(tx-84,y+40,168,52);
+ const seg={x:tx-84+18,y:y+40+12,w:18,h:28,step:26,count:4};
+ s+=segText(seg.x,seg.y,seg.w,seg.h,seg.step,'888.8',ACCENT.lime,true);lay.tempo={x:tx-84,y:y+40,w:168,h:52,segments:seg};
+ s+=`<text x="${tx}" y="${y+h-12}" class="lbl" font-size="7" letter-spacing="1.3" fill="${ink}" opacity=".5" text-anchor="middle">TAP ON DELAY  ·  HOST WHEN PLAYING</text>`;
+ dyn+=`<g opacity=".55" filter="url(#soft)">${segText(seg.x,seg.y,seg.w,seg.h,seg.step,'120.0',ACCENT.lime,false)}</g>`+segText(seg.x,seg.y,seg.w,seg.h,seg.step,'120.0',ACCENT.lime,false);
+ L.footer=lay;
+ return {s,dyn};
+}
+
+// The section header is painted live by the editor (jedipalm::SectionHeader);
+// the preview mirrors it so the board can be judged in place.
+function headerMock(){
+ const teal='#75dfda',muted='#96b3b0';let s='';
+ s+=`<text x="20" y="20" class="ui" font-size="10" fill="${teal}">J E D I P A L M</text><text x="20" y="66" class="nm" font-size="44" fill="#e7efe5">REVENANT</text>`;
+ s+=`<text x="270" y="21" class="ui" font-size="9" fill="${muted}">PRESET / CURRENT SESSION</text>`;
+ s+=`<rect x="270.5" y="30.5" width="269" height="33" rx="4" fill="#071315" stroke="#31595a"/><text x="280" y="52" class="ui" font-size="14" fill="#e1ede6">Wraith Plate</text><path d="M516 44.6L522 50L528 44.6" fill="none" stroke="#d4e7e3" stroke-width="1.8"/>`;
+ const btn=(x,w,t)=>`<rect x="${x+.5}" y="30.5" width="${w-1}" height="33" rx="4" fill="#162b2e" stroke="#31595a"/><text x="${x+w/2}" y="51.5" class="ui" font-size="13" fill="#d4e7e3" text-anchor="middle">${t}</text>`;
+ s+=btn(552,64,'SAVE')+btn(882,96,'BYPASS');
+ [[634,'INPUT',-14],[752,'OUTPUT',-9]].forEach(([x,t,db])=>{s+=`<text x="${x+52}" y="23" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${t}</text>`;
+  for(let i=0;i<26;i++){const on=db>=-60+(i+1)*60/26;s+=`<rect x="${x+i*4}" y="34" width="2.8" height="8" fill="${i>23?'#ff7866':teal}" opacity="${on?.95:.15}"/>`}
+  s+=`<text x="${x+52}" y="59" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${db.toFixed(1)} dBFS</text>`});
+ return s;
+}
+
+let svg='',size=[SURFACE.w,SURFACE.h];
+if(PREVIEW||MODE==='plate'||LITSHEET){
+ let base=stage(),dyn='';
+ for(const p of PEDALS){const r=pedal(p);base+=r.s;dyn+=r.dyn}
+ const f=footer();base+=f.s;dyn+=f.dyn;
+ L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.box[2],h:t.box[3]}));
+ const vignette=`<rect width="${SURFACE.w}" height="${SURFACE.h}" fill="url(#vignette)" pointer-events="none"/>`;
+ if(LITSHEET){
+  const width=1000,height=pack(SPRITES,width);size=[width,height];
+  let cells='';
+  for(const t of SPRITES){const [cx,cy,cw,ch]=t.cell,c=id('cell');
+   cells+=`<clipPath id="${c}"><rect x="${cx}" y="${cy}" width="${cw}" height="${ch}"/></clipPath><g clip-path="url(#${c})"><g transform="translate(${r2(cx-t.box[0])} ${r2(cy-t.box[1])})">${t.svg}</g></g>`;}
+  L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.cell[2],h:t.cell[3],sx:t.cell[0],sy:t.cell[1]}));
+  L.sheet={w:width,h:height};
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${defs()}</defs>${cells}</svg>`;
+ }else{
+  const lit=PREVIEW?SPRITES.filter(t=>t.show).map(t=>t.svg).join(''):'';
+  // The vignette sits on the plate. Lit parts and live drawing go over it,
+  // as they will in the editor.
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${SURFACE.w}" height="${SURFACE.h}" viewBox="0 0 ${SURFACE.w} ${SURFACE.h}"><defs>${defs()}</defs>${base}${vignette}${lit}${PREVIEW?dyn+headerMock():''}</svg>`;
+ }
+}else if(MODE==='thumb'){
+ size=[24,24];
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><defs>${defs()}</defs>${sliderThumb(12,11)}</svg>`;
+ L.thumb={w:24,h:24,cx:12,cy:11};
+}
+document.getElementById('root').innerHTML=readableMarkup(svg);
+L.size=size;L.seg7=SEG7;L.digits=DIGITS;L.arc=[ARC0,ARC1];L.delayScreen=DELAY_SCREEN;L.glyphs=GL;
+const done=()=>{document.body.setAttribute('data-layout',JSON.stringify(L))};
+document.fonts.ready.then(()=>setTimeout(done,80));setTimeout(done,3000);
+})();
+</script>
+</body>
+</html>

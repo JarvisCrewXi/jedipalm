@@ -1,0 +1,27 @@
+{
+  "models": [
+    {
+      "file": "ch1-clean-v1.nam",
+      "sha256": "bdceaa612573ef575d3dc89876cd5d814b2896e125efda12fff19815feda3d9a",
+      "trainingRun": "ch1-clean-candidate-02",
+      "sampleRate": 48000,
+      "recordingInputGain": {
+        "drive": 10,
+        "boost": 0
+      },
+      "cabinetProvenance": "not confirmed by recording owner"
+    },
+    {
+      "file": "ch15-mild-v1.nam",
+      "sha256": "1166c5bca09024df65a27ad6e200d90e835114571d3bf6278bbeeff3a95e04a2",
+      "trainingRun": "ch15-mild-candidate-02",
+      "sampleRate": 48000,
+      "recordingInputGain": {
+        "drive": 10,
+        "boost": 0
+      },
+      "cabinetProvenance": "not confirmed by recording owner"
+    }
+  ],
+  "note": "Weights embedded in every wrapper. Original 24-bit capture levels retained. CH1 holdout is quiet; CH1.5 validation and holdout contain active performance. Both use conservative training offset -16 samples, not a measured physical latency."
+}

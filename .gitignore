@@ -1,0 +1,6 @@
+build/
+artifacts/
+third_party/JUCE
+.DS_Store
+__pycache__/
+*.pyc

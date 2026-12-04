@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spectre V3 board</title>
+<!--
+ Spectre V3 artwork, drawn as vector and rendered by headless Chrome
+ (build.py). One page produces every asset, selected by ?mode=:
+   preview  the board as it looks engaged, for review
+   plate    the static board the editor draws first: every lamp unlit, no
+            pointers, no screen content
+   lit      every lamp, ladder cell, ring and lit legend, each in its own cell
+            of a transparent sprite sheet; the editor lays a cell over the
+            plate when the thing it shows is on
+ The board is the same 1000 x 1194 as Revenant and Lifeblood: BANSHEE, the
+ treadle pedal, stands lengthways down the left; DOPPEL sits top right;
+ PHANTOM, the envelope filter, bottom right; the footer rail across the
+ bottom holds the trims and AUTO, which moves the treadle without a foot. Everything that varies continuously (pointers, arcs, screens,
+ the treadle's tilt) is drawn live by the editor, placed by Layout.h.
+-->
+<style>
+@font-face{font-family:"Anton";src:url(data:font/ttf;base64,{{ANTON}}) format("truetype");font-display:block}
+@font-face{font-family:"Oxanium";src:url(data:font/ttf;base64,{{OXANIUM}}) format("truetype");font-weight:200 800;font-display:block}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+svg{display:block}
+.lbl{font-family:"Oxanium",sans-serif;font-weight:600}
+.nm{font-family:"Anton",sans-serif}
+.ui{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(()=>{
+{{PARTS}}
+// A note swelling in from silence and ringing away; two voices a step apart.
+GL.banshee='M0 12C10 12 14 2 22 2C30 2 33 8 38 8S45 4.5 49 4.5S55 7 60 7';
+GL.phantom='M0 12H16C23 12 25 1.5 30 1.5S37 12 44 12H60';
+GL.doppel='M0 9C5 4 10 4 15 9S25 14 30 9S40 4 45 9S55 14 60 9M0 4.5C5 -.5 10 -.5 15 4.5S25 9.5 30 4.5S40 -.5 45 4.5S55 9.5 60 4.5';
+
+const MODES=['VOLUME','SWELL','WASH','HALO','BLOOM','FREEZE'];
+const MODE_TITLES=['VOLUME','SWELL','WASH','HALO','BLOOM','FREEZE'];
+const DIAL={y:292,r:32,lampR:60,labelR:84,a0:-150,a1:150};
+const dialAngle=i=>DIAL.a0+(DIAL.a1-DIAL.a0)*i/(MODES.length-1);
+const TREADLE={x:46,y:186,w:254,h:700};
+const LADDER={x:15,y:192,w:12,h:20,step:28,count:24};
+const STRIP={w:12,h:8,step:16,count:11};
+// Screen readouts, local to the screen: sign cell, digits, the treadle wedge.
+const SCREEN={sign:{x:20,y:38,w:20,h:52},big:{x:48,y:38,w:32,h:52,step:42,count:3},
+ small:{x:262,y:14,w:12,h:20,step:17,count:3},bars:{x:196,y:92,w:9,step:13,count:14,max:40}};
+const FOOTER={x:28,y:1040,w:944,h:128};
+
+function signMark(x,y,w,h,ch,color,ghost){
+ // A sign cell: a bar for minus, a cross for plus, segment-thick.
+ const t=SCREEN.big.w*SEG7.thick,cy=y+h/2,s=ghost?`opacity=".075"`:'';
+ let out=`<rect x="${r2(x+SEG7.slant*h/2)}" y="${r2(cy-t/2)}" width="${w}" height="${r2(t)}" rx="${r2(t/2)}" fill="${color}" ${s}/>`;
+ if(ch==='+'||ghost)out+=`<rect x="${r2(x+w/2-t/2+SEG7.slant*h/2)}" y="${r2(cy-w/2)}" width="${r2(t)}" height="${w}" rx="${r2(t/2)}" fill="${color}" ${s}/>`;
+ return out;
+}
+function screenStatic(sx,sy,acc,bars,digits,sign=true,small='888'){
+ const S=SCREEN;let s='';
+ if(sign)s+=signMark(sx+S.sign.x,sy+S.sign.y,S.sign.w,S.sign.h,'+',acc,true);
+ s+=segText(sx+S.big.x,sy+S.big.y,S.big.w,S.big.h,S.big.step,digits,acc,true);
+ s+=segText(sx+S.small.x,sy+S.small.y,S.small.w,S.small.h,S.small.step,small,acc,true);
+ if(bars)for(let i=0;i<S.bars.count;i++){const hh=S.bars.max*(.25+.75*(i+1)/S.bars.count);
+  s+=`<rect x="${sx+S.bars.x+i*S.bars.step}" y="${r2(sy+S.bars.y-hh)}" width="${S.bars.w}" height="${r2(hh)}" rx="1.5" fill="${acc}" opacity=".06"/>`}
+ return s;
+}
+function screenLive(sx,sy,acc,sign,digits,small,title,right,bars){
+ const S=SCREEN;let s='';const glow=(inner)=>`<g opacity=".55" filter="url(#soft)">${inner}</g>${inner}`;
+ if(sign!=null)s+=glow(signMark(sx+S.sign.x,sy+S.sign.y,S.sign.w,S.sign.h,sign,acc,false));
+ s+=glow(segText(sx+S.big.x,sy+S.big.y,S.big.w,S.big.h,S.big.step,digits,acc,false));
+ s+=glow(segText(sx+S.small.x,sy+S.small.y,S.small.w,S.small.h,S.small.step,small,acc,false));
+ s+=`<text x="${sx+20}" y="${sy+24}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".85">${title}</text>`;
+ s+=`<text x="${sx+372}" y="${sy+96}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".7" text-anchor="end">${right}</text>`;
+ if(bars!=null)for(let i=0;i<S.bars.count;i++){if(i>=bars)break;const hh=S.bars.max*(.25+.75*(i+1)/S.bars.count);
+  s+=`<rect x="${sx+S.bars.x+i*S.bars.step}" y="${r2(sy+S.bars.y-hh)}" width="${S.bars.w}" height="${r2(hh)}" rx="1.5" fill="${acc}" opacity="${r2(.55+.45*i/S.bars.count)}"/>`}
+ return s;
+}
+
+// ── A pedal's body: shadows, jacks, anodised deck, screws ────────────────
+function body(X,Y,w,h,finish){
+ const R=16;let s='';
+ s+=`<rect x="${X+8}" y="${Y+18}" width="${w-16}" height="${h-8}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ s+=`<rect x="${X+3}" y="${Y+6}" width="${w-6}" height="${h-2}" rx="${R}" fill="#000" opacity=".7" filter="url(#contact)"/>`;
+ const jy=Y+Math.min(h*.2,90);
+ for(const jx of [X-7,X+w-3])s+=`<rect x="${jx}" y="${r2(jy)}" width="10" height="24" rx="2.5" fill="#000" opacity=".5" filter="url(#soft)"/>`+`<rect x="${jx}" y="${r2(jy)}" width="10" height="22" rx="2.5" fill="url(#bevel)"/><rect x="${jx}" y="${r2(jy)}" width="10" height="22" rx="2.5" fill="#8e979b" opacity=".75"/><rect x="${jx}" y="${r2(jy)}" width="10" height="22" rx="2.5" fill="none" stroke="rgba(0,0,0,.6)" stroke-width=".7"/>`;
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#fin-${finish})"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".42" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-fine)" opacity=".22" style="mix-blend-mode:soft-light"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" fill="url(#coat-band)"/>`;
+ s+=`<path d="M${X} ${Y}H${r2(X+w*.62)}L${X} ${r2(Y+Math.min(h,448)*.46)}Z" fill="url(#coat-glare)"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${X+.8}" y="${Y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.6"/>`;
+ s+=`<rect x="${X}" y="${Y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="1"/>`;
+ s+=`<path d="M${X+R} ${Y+1.4}H${X+w-R}" stroke="url(#edge-hi)" stroke-width="1" opacity=".9"/>`;
+ for(const [sx,sy] of [[12,12],[w-12,12],[12,h-12],[w-12,h-12]])s+=screw(X+sx,Y+sy);
+ return s;
+}
+function statusBars(P,cx,Y,h,acc,lay){
+ let s='';
+ [['top',20],['bottom',h-18]].forEach(([k,sy])=>{s+=statusSlot(cx,Y+sy,168);lay.slots.push([cx,Y+sy,168,7]);
+  sprite(`${P}.bar.${k}`,[cx-98,Y+sy-15,196,30],statusLit(cx,Y+sy,168,acc),true)});
+ return s;
+}
+function knob(lay,param,label,kx,ky,kr,v,acc,ink){
+ lay.knobs.push({param,label,x:kx,y:ky,r:kr});
+ return {s:knobSocket(kx,ky,kr)+knobBody(kx,ky,kr)+`<text x="${r2(kx+.6)}" y="${r2(ky+kr+19)}" class="lbl" font-size="8" letter-spacing="1.5" fill="${ink}" opacity=".88" text-anchor="middle">${label}</text>`,
+  dyn:knobArc(kx,ky,kr,v,acc)+knobPointer(kx,ky,kr,ARC0+(ARC1-ARC0)*v,acc)};
+}
+function stompPair(P,X,Y,ink,acc,lay,pairs,jy,fy){
+ let s='';
+ pairs.forEach((st,i)=>{
+  const fx=X+st.x;s+=footswitch(fx,Y+fy);
+  const stomp={label:st.label,kind:st.kind,x:fx,y:Y+fy,r:25,jewel:[fx,Y+jy]};
+  if(st.kind==='engage')sprite(`${P}.ring`,[fx-31,Y+fy-31,62,62],footRing(fx,Y+fy,acc),true);
+  else{s+=`<circle cx="${fx}" cy="${Y+fy}" r="31" fill="none" stroke="rgba(0,0,0,.6)" stroke-width="3"/><circle cx="${fx}" cy="${Y+fy}" r="31" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>`;
+   sprite(`${P}.holdRing`,[fx-44,Y+fy-44,88,88],`<circle cx="${fx}" cy="${Y+fy}" r="31" fill="none" stroke="${acc}" stroke-width="7" opacity=".35" filter="url(#glow)"/><circle cx="${fx}" cy="${Y+fy}" r="31" fill="none" stroke="${acc}" stroke-width="1.6"/>`,false)}
+  s+=jewel(fx,Y+jy);sprite(`${P}.jewel.${st.kind}`,[fx-22,Y+jy-22,44,44],jewelLit(fx,Y+jy,acc),st.kind==='engage');
+  const left=i===0,off=st.kind==='engage'?33:42;
+  s+=`<text x="${r2(left?fx+off:fx-off)}" y="${Y+fy+3}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${ink}" opacity=".75" text-anchor="${left?'start':'end'}">${st.label}</text>`;
+  if(st.hint)s+=`<text x="${r2(left?fx+off:fx-off)}" y="${Y+fy+15}" class="lbl" font-size="6.4" letter-spacing="1.1" fill="${ink}" opacity=".45" text-anchor="${left?'start':'end'}">${st.hint}</text>`;
+  lay.stomps.push(stomp);
+ });
+ return s;
+}
+function title(name,glyphKey,cx,ty,ink,acc,P,lay,fs=34,gs=1.25){
+ let s=`<text x="${r2(cx+fs*.1)}" y="${ty}" class="nm" font-size="${fs}" letter-spacing="${r2(fs*.2)}" fill="${ink}" text-anchor="middle">${name}</text>`;
+ const gy=ty+17;
+ s+=glyph(glyphKey,cx,gy,ink,gs,.28,false);
+ lay.glyph={key:glyphKey,x:cx,y:gy,scale:gs};
+ sprite(`${P}.glyph`,[cx-30*gs-10,gy-7*gs-10,60*gs+20,14*gs+20],glyph(glyphKey,cx,gy,acc,gs,1,true),true);
+ return s;
+}
+
+// ── BANSHEE: the treadle, lengthways ────────────────────────────────────
+function banshee(){
+ // As wide as two narrow pedals and their gap, so the right column lines up
+ // with Revenant's wide pedals. The LCD runs across the top; under it the
+ // treadle stands tall, its level ladder down the left edge and every control
+ // in a column on the right; the on/off bar stays at the bottom.
+ const X=X0,Y=ROWS[0],w=NW*2+GAP,h=ROWS[1]+PH-ROWS[0],P='banshee',f=FIN.oxblood,acc=ACCENT.amber,ink=f.ink,cx=X+w/2,col=X+COL.x;
+ const lay={id:P,name:'BANSHEE',accent:acc,x:X,y:Y,w,h,knobs:[],stomps:[],slots:[]};
+ let s=body(X,Y,w,h,'oxblood'),dyn='';
+ s+=statusBars(P,cx,Y,h,acc,lay);
+ s+=`<text x="${r2(cx+1.5)}" y="${Y+42}" class="lbl" font-size="7.6" letter-spacing="3.3" fill="${ink}" opacity=".62" text-anchor="middle">JEDIPALM</text>`;
+ // Screen: the mode and room, the swell in percent (the treadle from MIN),
+ // DECAY in seconds, and the ambience as a rising wedge.
+ const sx=X+(w-392)/2,sy=Y+54;s+=screenFrame(sx,sy,392,108)+screenStatic(sx,sy,acc,true,'888',false,'88.8');lay.screen={x:sx,y:sy,w:392,h:108};
+ const pctX=sx+SCREEN.small.x+SCREEN.small.step*3+3,pctY=sy+SCREEN.small.y+SCREEN.small.h;
+ const units=o=>`<text x="${sx+S_UNITS.x}" y="${sy+S_UNITS.y}" class="lbl" font-size="12" letter-spacing="1.5" fill="${acc}" opacity="${o}">%</text><text x="${pctX}" y="${pctY}" class="lbl" font-size="8" fill="${acc}" opacity="${o}">S</text><text x="${pctX+10}" y="${pctY}" class="lbl" font-size="6.4" letter-spacing="1.2" fill="${acc}" opacity="${o}">DECAY</text>`;
+ s+=units(.3);sprite('banshee.units',[sx+S_UNITS.x-2,pctY-12,pctX+52-(sx+S_UNITS.x-2),sy+S_UNITS.y-pctY+16],units(1),true);
+ dyn+=screenLive(sx,sy,acc,null,'100',' 4.0','SWELL  ·  HALL','MIX 55%',9)+screenSheen(sx,sy,392,108);
+ // MODE: a pointer knob over two columns of lamps: the volume modes left,
+ // the ambient ones right.
+ const dx=col,dy=Y+COL.mode;lay.dial={param:'swellMode',x:dx,y:dy,r:COL.modeR,a0:DIAL.a0,a1:DIAL.a1,lamps:[]};
+ s+=`<circle cx="${dx}" cy="${dy}" r="${COL.modeR+9}" fill="#000" opacity=".5"/><circle cx="${dx}" cy="${r2(dy+.8)}" r="${COL.modeR+9}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width=".8"/>`+knobBody(dx,dy,COL.modeR);
+ s+=`<text x="${dx+1}" y="${dy+COL.modeR+21}" class="lbl" font-size="8.6" letter-spacing="2" fill="${ink}" opacity=".8" text-anchor="middle">MODE</text>`;
+ dyn+=knobPointer(dx,dy,COL.modeR,dialAngle(1),acc);
+ const gy=Y+COL.lamps,rows=3;
+ s+=`<rect x="${col-70}" y="${gy-16}" width="140" height="${COL.lampStep*rows+10}" rx="8" fill="#000" opacity=".2"/><rect x="${col-70}" y="${r2(gy-15.2)}" width="140" height="${COL.lampStep*rows+10}" rx="8" fill="none" stroke="rgba(255,255,255,.07)" stroke-width=".8"/>`;
+ s+=`<line x1="${col}" y1="${gy-8}" x2="${col}" y2="${gy+COL.lampStep*(rows-1)+8}" stroke="#000" stroke-opacity=".45" stroke-width="1.2"/><line x1="${col+1.2}" y1="${gy-8}" x2="${col+1.2}" y2="${gy+COL.lampStep*(rows-1)+8}" stroke="#fff" stroke-opacity=".08" stroke-width=".8"/>`;
+ MODES.forEach((t,i)=>{
+  const lx=col+(i<rows?-62:10),ly=gy+(i%rows)*COL.lampStep,tx=lx+10,ty=ly+3;
+  const lab=(c,o)=>`<text x="${tx}" y="${ty}" class="lbl" font-size="7.6" letter-spacing=".3" fill="${c}" opacity="${o}">${t}</text>`;
+  s+=lamp(lx,ly)+lab(ink,.62);
+  sprite(`banshee.mode.${i}`,[lx-10,ly-10,t.length*8+26,20],lampLit(lx,ly,acc)+lab(acc,1),i===1);
+  lay.dial.lamps.push({x:lx,y:ly});
+ });
+ for(const [param,label,kx,ky,v] of [['swellMix','MIX',-40,COL.knobs,.55],['swellDecay','DECAY',40,COL.knobs,.62],['swellGlass','GLASS',-40,COL.knobs2,.5],['swellMin','MIN',40,COL.knobs2,0]]){const k=knob(lay,param,label,col+kx,Y+ky,22,v,acc,ink);s+=k.s;dyn+=k.dyn}
+ s+=title('BANSHEE','banshee',col,Y+COL.name,ink,acc,P,lay,27,1);
+ // ENGAGE and STEADY side by side, jewels above, legends below. STEADY
+ // latches BANSHEE at full ("toe" stays its sprite name).
+ [{label:'ENGAGE',kind:'engage',x:-40},{label:'STEADY',kind:'toe',x:40,hint:'ALWAYS ON'}].forEach(st=>{
+  const fx=col+st.x,fy=Y+COL.stomps,jy=fy-50;s+=footswitch(fx,fy)+jewel(fx,jy);
+  if(st.kind==='engage')sprite(`${P}.ring`,[fx-31,fy-31,62,62],footRing(fx,fy,acc),true);
+  else{s+=`<circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="rgba(0,0,0,.6)" stroke-width="3"/><circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>`;
+   sprite(`${P}.holdRing`,[fx-44,fy-44,88,88],`<circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="${acc}" stroke-width="7" opacity=".35" filter="url(#glow)"/><circle cx="${fx}" cy="${fy}" r="31" fill="none" stroke="${acc}" stroke-width="1.6"/>`,false)}
+  sprite(`${P}.jewel.${st.kind}`,[fx-22,jy-22,44,44],jewelLit(fx,jy,acc),st.kind==='engage');
+  s+=`<text x="${fx}" y="${fy+48}" class="lbl" font-size="7.6" letter-spacing="1.3" fill="${ink}" opacity=".75" text-anchor="middle">${st.label}</text>`;
+  if(st.hint)s+=`<text x="${fx}" y="${fy+60}" class="lbl" font-size="6.4" letter-spacing="1.1" fill="${ink}" opacity=".45" text-anchor="middle">${st.hint}</text>`;
+  lay.stomps.push({label:st.label,kind:st.kind,x:fx,y:fy,r:25,jewel:[fx,jy]});
+ });
+ const t=treadle(X,Y,ink,acc,lay);s+=t.s;dyn+=t.dyn;
+ L.pedals.push(lay);
+ return {s,dyn};
+}
+const S_UNITS={x:180,y:90};
+// The right-hand column of BANSHEE, top to bottom (y relative to the pedal).
+const COL={x:388,mode:226,modeR:28,lamps:300,lampStep:24,knobs:432,knobs2:520,name:622,stomps:752};
+function treadle(X,Y,ink,acc,lay){
+ const T=TREADLE,tx=X+T.x,ty=Y+T.y,tw=T.w,th=T.h;let s='',dyn='';
+ lay.treadle={param:'treadle',x:tx,y:ty,w:tw,h:th};
+ // The well it rocks in, the hinge brackets, and its shadow on the deck.
+ s+=`<rect x="${tx-8}" y="${ty-8}" width="${tw+16}" height="${th+16}" rx="14" fill="#000" opacity=".45"/><rect x="${tx-8}" y="${r2(ty-7.2)}" width="${tw+16}" height="${th+16}" rx="14" fill="none" stroke="rgba(255,255,255,.1)" stroke-width=".8"/>`;
+ const hy=ty+th-30;
+ for(const bx of [tx-8,tx+tw+1]){s+=`<rect x="${bx}" y="${hy-12}" width="7" height="34" rx="2" fill="url(#hinge-v)"/><rect x="${bx}" y="${hy-12}" width="7" height="34" rx="2" fill="none" stroke="rgba(0,0,0,.7)" stroke-width=".6"/>`}
+ s+=`<rect x="${tx+4}" y="${ty+14}" width="${tw-8}" height="${th-8}" rx="12" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ // Cast and polished steel: the frame, its brushed grain, a soft specular
+ // sweep, and a chamfer that is bright on the lit edges and dark on the others.
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="12"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#treadle-steel)"/>`;
+ s+=`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="#fff" filter="url(#brushed-v)" opacity=".55" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#steel-spec)"/>`;
+ s+=`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" fill="url(#steel-sides)"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${tx+2}" y="${ty+2}" width="${tw-4}" height="${th-4}" rx="10.5" fill="none" stroke="url(#chamfer)" stroke-width="3.2"/>`;
+ s+=`<rect x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="12" fill="none" stroke="rgba(0,0,0,.85)" stroke-width="1"/>`;
+ // Two moulded rubber grips, toe and heel, each four wide raised slats; between
+ // them a band of bare steel with the maker's mark engraved over a row of LEDs
+ // that fills as the treadle goes down.
+ const px=tx+16,pw=tw-32,top=ty+30,bottom=ty+th-48,gripH=Math.round((bottom-top-118)/2);
+ const grip=(gy)=>{
+  const c=id('grip');let g=`<rect x="${px-3}" y="${gy-2}" width="${pw+6}" height="${gripH+6}" rx="11" fill="#000" opacity=".6" filter="url(#soft)"/>`;
+  g+=`<clipPath id="${c}"><rect x="${px}" y="${gy}" width="${pw}" height="${gripH}" rx="10"/></clipPath><g clip-path="url(#${c})">`;
+  g+=`<rect x="${px}" y="${gy}" width="${pw}" height="${gripH}" fill="#0d0f10"/>`;
+  const slat=(gripH-14-3*7)/4;
+  for(let i=0;i<4;i++){const sy=gy+7+i*(slat+7);
+   g+=`<rect x="${px+7}" y="${r2(sy+1.5)}" width="${pw-14}" height="${r2(slat)}" rx="5" fill="#000" opacity=".7" filter="url(#inset)"/>`;
+   g+=`<rect x="${px+7}" y="${r2(sy)}" width="${pw-14}" height="${r2(slat)}" rx="5" fill="url(#slat)"/>`;
+   g+=`<rect x="${px+7}" y="${r2(sy)}" width="${pw-14}" height="${r2(slat)}" rx="5" fill="#fff" filter="url(#rubber)" opacity=".08"/>`;
+   g+=`<rect x="${px+7.5}" y="${r2(sy+.5)}" width="${pw-15}" height="${r2(slat-1)}" rx="4.6" fill="none" stroke="url(#slat-edge)" stroke-width="1.2"/>`;}
+  g+=`<ellipse cx="${px+pw*.5}" cy="${r2(gy+gripH*.5)}" rx="${pw*.4}" ry="${r2(gripH*.38)}" fill="url(#wear)"/>`;
+  g+=`<rect x="${px}" y="${gy}" width="${pw}" height="${gripH}" rx="10" fill="none" stroke="#000" stroke-opacity=".75" stroke-width="6" filter="url(#inset)"/></g>`;
+  g+=`<rect x="${px+.5}" y="${gy+.5}" width="${pw-1}" height="${gripH-1}" rx="10" fill="none" stroke="url(#rim)" stroke-width="2"/><rect x="${px}" y="${gy}" width="${pw}" height="${gripH}" rx="10" fill="none" stroke="rgba(0,0,0,.9)" stroke-width="1"/>`;
+  return g;
+ };
+ s+=grip(top)+grip(bottom-gripH);
+ // The middle band: engraved mark, then the LED row in a smoked window.
+ const by=top+gripH,bh=bottom-gripH-by,mid=tx+tw/2;
+ s+=`<text x="${mid}" y="${r2(by+bh*.42+.8)}" class="nm" font-size="17" letter-spacing="6" fill="#fff" opacity=".45" text-anchor="middle">JEDIPALM</text><text x="${mid}" y="${r2(by+bh*.42)}" class="nm" font-size="17" letter-spacing="6" fill="#1a1e20" opacity=".85" text-anchor="middle">JEDIPALM</text>`;
+ const S=STRIP,wx=mid-(S.count*S.step-(S.step-S.w))/2,wy=by+bh*.6;
+ s+=`<rect x="${r2(wx-9)}" y="${r2(wy-7)}" width="${S.count*S.step-(S.step-S.w)+18}" height="${S.h+14}" rx="${(S.h+14)/2}" fill="#050606"/><rect x="${r2(wx-9)}" y="${r2(wy-7)}" width="${S.count*S.step-(S.step-S.w)+18}" height="${S.h+14}" rx="${(S.h+14)/2}" fill="none" stroke="url(#bevel)" stroke-width="1.1"/>`;
+ lay.strip={x:wx,y:wy,w:S.w,h:S.h,step:S.step,count:S.count};
+ for(let i=0;i<S.count;i++){const lx=r2(wx+i*S.step);
+  s+=`<rect x="${lx}" y="${r2(wy)}" width="${S.w}" height="${S.h}" rx="1.5" fill="url(#slot-glass)"/><rect x="${lx}" y="${r2(wy)}" width="${S.w}" height="${S.h}" rx="1.5" fill="${acc}" opacity=".07"/>`;
+  sprite(`banshee.strip.${i}`,[lx-8,wy-8,S.w+16,S.h+16],`<rect x="${lx-1.5}" y="${r2(wy-1.5)}" width="${S.w+3}" height="${S.h+3}" rx="2.5" fill="${acc}" opacity=".55" filter="url(#glow)"/><rect x="${lx}" y="${r2(wy)}" width="${S.w}" height="${S.h}" rx="1.5" fill="${acc}"/><rect x="${lx+1}" y="${r2(wy+1)}" width="${S.w-2}" height="1.4" rx=".7" fill="#fff" opacity=".7"/>`,i<8);
+ }
+ // Four screws hold the tread; the toe lip carries the maker's mark.
+ for(const [sx2,sy2] of [[tx+8,ty+15],[tx+tw-8,ty+15],[tx+8,ty+th-58],[tx+tw-8,ty+th-58]])s+=screw(sx2,sy2);
+ s+=`<text x="${tx+tw/2}" y="${ty+20}" class="lbl" font-size="7.6" letter-spacing="4" fill="#161a1c" opacity=".8" text-anchor="middle">JEDIPALM</text><text x="${tx+tw/2}" y="${r2(ty+20.8)}" class="lbl" font-size="7.6" letter-spacing="4" fill="#fff" opacity=".3" text-anchor="middle">JEDIPALM</text>`;
+ // Chrome hinge barrel at the heel, with knurled ends and axle nuts.
+ s+=`<rect x="${tx+16}" y="${hy+3}" width="${tw-32}" height="22" rx="11" fill="#000" opacity=".6" filter="url(#soft)"/><rect x="${tx+16}" y="${hy}" width="${tw-32}" height="20" rx="10" fill="url(#hinge)"/>`;
+ for(const [kx0,kx1] of [[tx+16,tx+44],[tx+tw-44,tx+tw-16]]){for(let k=kx0+4;k<kx1;k+=2.4)s+=`<line x1="${r2(k)}" y1="${hy+2}" x2="${r2(k)}" y2="${hy+18}" stroke="#000" stroke-opacity=".35" stroke-width=".8"/>`;
+  s+=`<line x1="${kx1}" y1="${hy+1}" x2="${kx1}" y2="${hy+19}" stroke="#000" stroke-opacity=".7" stroke-width="1.4"/>`}
+ s+=`<rect x="${tx+16}" y="${hy}" width="${tw-32}" height="20" rx="10" fill="none" stroke="rgba(0,0,0,.75)" stroke-width=".8"/>`;
+ for(const nx of [tx-4.5,tx+tw+4.5])s+=ringWedges(nx,hy+10,0,5,.3,.95,3,24)+`<circle cx="${nx}" cy="${hy+10}" r="5" fill="none" stroke="rgba(0,0,0,.7)" stroke-width=".7"/>`;
+ // The level ladder down the left edge, TOE at the top and HEEL at the bottom.
+ const G=LADDER,lc=X+G.x+G.w/2;lay.ladder={x:X+G.x,y:Y+G.y,w:G.w,h:G.h,step:G.step,count:G.count};
+ s+=`<text x="${lc}" y="${Y+G.y-8}" class="lbl" font-size="6.6" letter-spacing=".4" fill="${ink}" opacity=".6" text-anchor="middle">TOE</text><text x="${lc}" y="${Y+G.y+G.step*(G.count-1)+G.h+14}" class="lbl" font-size="6.6" letter-spacing=".4" fill="${ink}" opacity=".6" text-anchor="middle">HEEL</text>`;
+ s+=`<rect x="${X+G.x-5}" y="${Y+G.y-5}" width="${G.w+10}" height="${G.step*(G.count-1)+G.h+10}" rx="6" fill="#000" opacity=".35"/>`;
+ for(let i=0;i<G.count;i++){
+  const lx=X+G.x,ly=Y+G.y+(G.count-1-i)*G.step;   // cell 0 at the heel
+  s+=`<rect x="${lx-1.4}" y="${ly-1.4}" width="${G.w+2.8}" height="${G.h+2.8}" rx="3" fill="#000" opacity=".55"/><rect x="${lx}" y="${ly}" width="${G.w}" height="${G.h}" rx="2" fill="url(#slot-glass)"/><rect x="${lx}" y="${ly+.3}" width="${G.w}" height="${G.h}" rx="2" fill="none" stroke="rgba(255,255,255,.14)" stroke-width=".6"/>`;
+  sprite(`banshee.ladder.${i}`,[lx-9,ly-9,G.w+18,G.h+18],`<rect x="${lx-2}" y="${ly-2}" width="${G.w+4}" height="${G.h+4}" rx="3" fill="${acc}" opacity=".5" filter="url(#glow)"/><rect x="${lx+1}" y="${ly+1}" width="${G.w-2}" height="${G.h-2}" rx="1.5" fill="${acc}"/><rect x="${lx+2.5}" y="${ly+2}" width="1.4" height="${G.h-4}" rx=".7" fill="#fff" opacity=".6"/>`,i<17);
+ }
+ return {s,dyn};
+}
+
+// ── DOPPEL: the fixed-interval shifter, top right ───────────────────────
+function doppel(){
+ const X=X0+NW*2+GAP*2,Y=ROWS[0],w=WW,h=PH,P='doppel',f=FIN.graphite,acc=ACCENT.cyan,ink=f.ink,cx=X+w/2;
+ const lay={id:P,name:'DOPPEL',accent:acc,x:X,y:Y,w,h,knobs:[],stomps:[],slots:[]};
+ let s=body(X,Y,w,h,'graphite'),dyn='';
+ s+=statusBars(P,cx,Y,h,acc,lay);
+ s+=`<text x="${r2(cx+1.5)}" y="${Y+42}" class="lbl" font-size="7.6" letter-spacing="3.3" fill="${ink}" opacity=".62" text-anchor="middle">JEDIPALM</text>`;
+ const sx=X+26,sy=Y+54;s+=screenFrame(sx,sy,392,108)+screenStatic(sx,sy,acc,false,'88');lay.screen={x:sx,y:sy,w:392,h:108};
+ s+=`<text x="${sx+D_UNITS.x}" y="${sy+D_UNITS.y}" class="lbl" font-size="10" letter-spacing="1.5" fill="${acc}" opacity=".3">ST</text><text x="${sx+SCREEN.small.x+SCREEN.small.step*3+3}" y="${sy+SCREEN.small.y+SCREEN.small.h}" class="lbl" font-size="7" letter-spacing="1.2" fill="${acc}" opacity=".3">CT</text>`;
+ sprite('doppel.units',[sx+D_UNITS.x-2,sy+SCREEN.small.y+SCREEN.small.h-10,sx+SCREEN.small.x+SCREEN.small.step*3+20-(sx+D_UNITS.x-2),D_UNITS.y-SCREEN.small.y-SCREEN.small.h+14],
+  `<text x="${sx+D_UNITS.x}" y="${sy+D_UNITS.y}" class="lbl" font-size="10" letter-spacing="1.5" fill="${acc}">ST</text><text x="${sx+SCREEN.small.x+SCREEN.small.step*3+3}" y="${sy+SCREEN.small.y+SCREEN.small.h}" class="lbl" font-size="7" letter-spacing="1.2" fill="${acc}">CT</text>`,true);
+ dyn+=screenLive(sx,sy,acc,'+',' 7','  0','HARMONY  ·  FIFTH UP','MIX 50%  ·  LAG 11 MS',null)+screenSheen(sx,sy,392,108);
+ const xs=[56,139,222,305,388],labels=[['interval','INTERVAL',.64],['shiftMix','MIX',.5],['detune','DETUNE',.5],['shiftGlide','GLIDE',.2],['shiftTone','TONE',.6]];
+ labels.forEach(([param,label,v],i)=>{const k=knob(lay,param,label,X+xs[i],Y+226,24,v,acc,ink);s+=k.s;dyn+=k.dyn});
+ s+=title('DOPPEL','doppel',cx,Y+338,ink,acc,P,lay);
+ s+=stompPair(P,X,Y,ink,acc,lay,[{label:'ENGAGE',kind:'engage',x:88},{label:'RISE',kind:'rise',x:356,hint:'HOLD'}],346,394);
+ L.pedals.push(lay);
+ return {s,dyn};
+}
+const D_UNITS={x:140,y:90};
+
+// ── PHANTOM: the envelope filter, bottom right ──────────────────────────
+// Its screen draws the filter's response live; the plate carries the grid.
+const GRAPH={x0:16,x1:376,f0:40,f1:12000,top:30,bottom:98,db:24};
+const graphX=(sx,f)=>sx+GRAPH.x0+(Math.log10(f)-Math.log10(GRAPH.f0))/(Math.log10(GRAPH.f1)-Math.log10(GRAPH.f0))*(GRAPH.x1-GRAPH.x0);
+function phantom(){
+ const X=X0+NW*2+GAP*2,Y=ROWS[1],w=WW,h=PH,P='phantom',f=FIN.teal,acc=ACCENT.lime,ink=f.ink,cx=X+w/2;
+ const lay={id:P,name:'PHANTOM',accent:acc,x:X,y:Y,w,h,knobs:[],stomps:[],slots:[]};
+ let s=body(X,Y,w,h,'teal'),dyn='';
+ s+=statusBars(P,cx,Y,h,acc,lay);
+ s+=`<text x="${r2(cx+1.5)}" y="${Y+42}" class="lbl" font-size="7.6" letter-spacing="3.3" fill="${ink}" opacity=".62" text-anchor="middle">JEDIPALM</text>`;
+ const sx=X+26,sy=Y+54;s+=screenFrame(sx,sy,392,108);lay.screen={x:sx,y:sy,w:392,h:108};
+ for(const [fq,t] of [[100,'100'],[1000,'1K'],[10000,'10K']]){const gx=r2(graphX(sx,fq));
+  s+=`<line x1="${gx}" y1="${sy+GRAPH.top}" x2="${gx}" y2="${sy+GRAPH.bottom}" stroke="${acc}" stroke-opacity=".09" stroke-width="1"/><text x="${gx+3}" y="${sy+GRAPH.bottom-3}" class="lbl" font-size="6.4" letter-spacing="1" fill="${acc}" opacity=".3">${t}</text>`;}
+ for(const fq of [50,200,300,500,2000,3000,5000])s+=`<line x1="${r2(graphX(sx,fq))}" y1="${sy+GRAPH.top}" x2="${r2(graphX(sx,fq))}" y2="${sy+GRAPH.bottom}" stroke="${acc}" stroke-opacity=".04" stroke-width="1"/>`;
+ const mid=sy+(GRAPH.top+GRAPH.bottom)/2;s+=`<line x1="${sx+GRAPH.x0}" y1="${mid}" x2="${sx+GRAPH.x1}" y2="${mid}" stroke="${acc}" stroke-opacity=".08" stroke-width="1" stroke-dasharray="3 4"/>`;
+ // Preview: a band-pass hump at 900 Hz.
+ let path='';for(let i=0;i<=120;i++){const fq=GRAPH.f0*Math.pow(GRAPH.f1/GRAPH.f0,i/120),r=fq/900,q=4,mag=1/Math.sqrt(1+q*q*Math.pow(r-1/r,2)),db=Math.max(-GRAPH.db,20*Math.log10(mag)+6);
+  const yy=mid-db/GRAPH.db*(GRAPH.bottom-GRAPH.top)/2;path+=`${i?'L':'M'}${r2(graphX(sx,fq))} ${r2(Math.min(sy+GRAPH.bottom,yy))}`}
+ dyn+=`<path d="${path}" fill="none" stroke="${acc}" stroke-width="5" opacity=".3" filter="url(#soft)"/><path d="${path}" fill="none" stroke="${acc}" stroke-width="1.8"/>`;
+ dyn+=`<text x="${sx+20}" y="${sy+24}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".85">BAND  ·  UP</text><text x="${sx+372}" y="${sy+24}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".7" text-anchor="end">900 HZ</text>`+screenSheen(sx,sy,392,108);
+ const xs=[56,139,222,305,388],knobs=[['filterSens','SENS',.55],['filterPeak','PEAK',.55],['filterResponse','RESPONSE',.4],['filterRange','RANGE',.35],['filterMix','MIX',1]];
+ knobs.forEach(([param,label,v],i)=>{const k=knob(lay,param,label,X+xs[i],Y+208,24,v,acc,ink);s+=k.s;dyn+=k.dyn});
+ // LOW / BAND / HIGH slide switch, and DOWN beside it.
+ const slx=X+186,sly=Y+288,sl=sliderSlot(slx,sly,176,['LOW','BAND','HIGH'],ink);
+ s+=sl.svg;lay.slider={param:'filterMode',labels:['LOW','BAND','HIGH'],xs:sl.xs.map(r2),y:sly,x0:r2(slx-88),x1:r2(slx+88)};
+ sl.xs.forEach((lx,i)=>{const t=['LOW','BAND','HIGH'][i],half=t.length*4.6+8;
+  sprite(`${P}.mode.${i}`,[lx-half,sly-21,half*2,14],`<text x="${r2(lx)}" y="${sly-11}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${acc}" text-anchor="middle">${t}</text>`,i===1)});
+ dyn+=sliderThumb(sl.xs[1],sly);
+ const bx=X+372,by=sly;s+=pushButton(bx,by)+`<text x="${bx}" y="${r2(by-15)}" class="lbl" font-size="7.4" letter-spacing="1.1" fill="${ink}" opacity=".8" text-anchor="middle">DOWN</text>`;
+ lay.button={param:'filterDown',label:'DOWN',x:bx,y:by,r:10.4};
+ sprite(`${P}.button`,[bx-20,by-20,40,40],pushLit(bx,by,acc),false);
+ s+=title('PHANTOM','phantom',cx,Y+340,ink,acc,P,lay);
+ s+=stompPair(P,X,Y,ink,acc,lay,[{label:'ENGAGE',kind:'engage',x:88},{label:'WAH',kind:'wah',x:356,hint:'TREADLE'}],346,394);
+ L.pedals.push(lay);
+ return {s,dyn};
+}
+
+// ── Footer rail: the trims, and AUTO ────────────────────────────────────
+// A key: dark smoked steel, light lettering, an LED at its left (lit, a sprite).
+function keyCap(x,y,w,h,label,ink){
+ let s=`<rect x="${x}" y="${y+1.5}" width="${w}" height="${h}" rx="4" fill="#000" opacity=".7" filter="url(#soft)"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="url(#key-face)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#fff" filter="url(#brushed)" opacity=".12" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${x+.6}" y="${y+.6}" width="${w-1.2}" height="${h-1.2}" rx="3.4" fill="none" stroke="url(#key-edge)" stroke-width="1.1"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="rgba(0,0,0,.8)" stroke-width=".8"/>`;
+ s+=`<circle cx="${x+9}" cy="${r2(y+h/2)}" r="2.6" fill="#0b0f10" stroke="rgba(255,255,255,.12)" stroke-width=".6"/>`;
+ s+=`<text x="${r2(x+w/2+6)}" y="${r2(y+h/2+3)}" class="lbl" font-size="7.6" letter-spacing=".4" fill="${ink}" opacity=".78" text-anchor="middle">${label}</text>`;
+ return s;
+}
+function keyLit(x,y,w,h,label,accent){
+ return `<rect x="${x+.5}" y="${y+.5}" width="${w-1}" height="${h-1}" rx="3.6" fill="none" stroke="${accent}" stroke-width="1" opacity=".55"/>`+
+  `<circle cx="${x+9}" cy="${r2(y+h/2)}" r="7" fill="${accent}" opacity=".5" filter="url(#glow)"/><circle cx="${x+9}" cy="${r2(y+h/2)}" r="2.5" fill="${accent}"/><circle cx="${x+9}" cy="${r2(y+h/2)}" r="1.1" fill="#fff" opacity=".85"/>`+
+  `<text x="${r2(x+w/2+6)}" y="${r2(y+h/2+3)}" class="lbl" font-size="7.6" letter-spacing=".4" fill="#fff6e6" text-anchor="middle">${label}</text>`;
+}
+const AUTO_SOURCES=['PEDAL','CYCLE','PICK','SWELL','FOLLOW'];
+function footer(){
+ const {x,y,w,h}=FOOTER;let s='',dyn='';
+ s+=`<rect x="${x+6}" y="${y+12}" width="${w-12}" height="${h-6}" rx="14" fill="#000" opacity=".8" filter="url(#drop)"/>`;
+ const clip=id('clip');s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/></clipPath><g clip-path="url(#${clip})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rail)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".35" style="mix-blend-mode:overlay"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)"/></g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="13.2" fill="none" stroke="url(#bevel)" stroke-width="1.4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="none" stroke="rgba(0,0,0,.75)"/>`;
+ for(const sx of [x+14,x+w-14])for(const sy of [y+14,y+h-14])s+=screw(sx,sy);
+ const ink='#d9e6e2',acc=ACCENT.amber,lay={trims:[],keys:[]};
+ const knobAt=(param,label,kx,ky,list,value)=>{
+  s+=knobSocket(kx,ky,22)+knobBody(kx,ky,22)+`<text x="${kx}" y="${ky+41}" class="lbl" font-size="8" letter-spacing="1.5" fill="${ink}" opacity=".8" text-anchor="middle">${label}</text>`;
+  list.push({param,label,x:kx,y:ky,r:22});dyn+=knobArc(kx,ky,22,value,ACCENT.teal)+knobPointer(kx,ky,22,ARC0+(ARC1-ARC0)*value,ACCENT.teal);};
+ const ky=y+h/2-8;
+ knobAt('input','INPUT',x+62,ky,lay.trims,.5);knobAt('output','OUTPUT',x+w-62,ky,lay.trims,.5);
+ // AUTO: the screen (a trace of the treadle, the beat and the gesture), the five sources under it.
+ const scr={x:x+124,y:y+16,w:340,h:58};
+ s+=screenFrame(scr.x,scr.y,scr.w,scr.h);
+ const trace={x:scr.x+12,y:scr.y+10,w:160,h:38};
+ s+=`<rect x="${trace.x}" y="${trace.y}" width="${trace.w}" height="${trace.h}" fill="none" stroke="${acc}" stroke-opacity=".08"/>`;
+ for(let i=1;i<4;i++)s+=`<path d="M${r2(trace.x+trace.w*i/4)} ${trace.y}V${trace.y+trace.h}" stroke="${acc}" stroke-opacity=".06"/>`;
+ s+=`<text x="${trace.x-4}" y="${trace.y+5}" class="lbl" font-size="5.4" fill="${acc}" opacity=".3" text-anchor="end">T</text><text x="${trace.x-4}" y="${trace.y+trace.h}" class="lbl" font-size="5.4" fill="${acc}" opacity=".3" text-anchor="end">H</text>`;
+ lay.screen=scr;lay.trace=trace;
+ dyn+=`<path d="M${trace.x} ${trace.y+trace.h}${Array.from({length:60},(_,i)=>`L${r2(trace.x+trace.w*i/59)} ${r2(trace.y+trace.h*(.5+.5*Math.cos(i/59*Math.PI*6)))}`).join('')}" fill="none" stroke="${acc}" stroke-width="1.6"/>`;
+ dyn+=`<text x="${scr.x+186}" y="${scr.y+19}" class="lbl" font-size="8.5" letter-spacing="1.6" fill="${acc}" opacity=".85">CYCLE  ·  SINE</text><text x="${scr.x+186}" y="${scr.y+40}" class="lbl" font-size="16" letter-spacing="2" fill="${acc}">1/8</text><text x="${scr.x+scr.w-12}" y="${scr.y+50}" class="lbl" font-size="7.6" letter-spacing="1.4" fill="${acc}" opacity=".7" text-anchor="end">120 BPM  ·  HOST</text>`;
+ const kw=63,gap=(scr.w-5*kw)/4;
+ AUTO_SOURCES.forEach((t,i)=>{const kx=r2(scr.x+i*(kw+gap)),kyy=y+84;s+=keyCap(kx,kyy,kw,22,t,ink);
+  lay.keys.push({id:`auto.${i}`,x:kx,y:kyy,w:kw,h:22});sprite(`footer.auto.${i}`,[kx-8,kyy-8,kw+16,38],keyLit(kx,kyy,kw,22,t,acc),i===1)});
+ // SENS (how light a pick it hears), SPEED, DEPTH and SHAPE.
+ knobAt('autoSens','SENS',x+532,ky,lay.trims,.65);knobAt('autoSpeed','SPEED',x+600,ky,lay.trims,.64);knobAt('autoDepth','DEPTH',x+668,ky,lay.trims,1);const shapes=[];knobAt('autoShape','SHAPE',x+736,ky,shapes,0);lay.shape=shapes[0];
+ // SYNC (latch), TAP (tempo) and EXP (learn an expression pedal's CC).
+ [['SYNC','sync'],['TAP','tap'],['EXP','exp']].forEach(([t,k],i)=>{const kx=x+790,kyy=y+16+i*32;s+=keyCap(kx,kyy,56,22,t,ink);
+  lay.keys.push({id:k,x:kx,y:kyy,w:56,h:22});sprite(`footer.${k}`,[kx-8,kyy-8,72,38],keyLit(kx,kyy,56,22,t,acc),k==='sync')});
+ L.footer=lay;
+ return {s,dyn};
+}
+
+function headerMock(){
+ const teal='#75dfda',muted='#96b3b0';let s='';
+ s+=`<text x="20" y="20" class="ui" font-size="10" fill="${teal}">J E D I P A L M</text><text x="20" y="66" class="nm" font-size="44" fill="#e7efe5">SPECTRE</text>`;
+ s+=`<text x="270" y="21" class="ui" font-size="9" fill="${muted}">PRESET / CURRENT SESSION</text>`;
+ s+=`<rect x="270.5" y="30.5" width="269" height="33" rx="4" fill="#071315" stroke="#31595a"/><text x="280" y="52" class="ui" font-size="14" fill="#e1ede6">Violin Swells</text><path d="M516 44.6L522 50L528 44.6" fill="none" stroke="#d4e7e3" stroke-width="1.8"/>`;
+ const btn=(x,w,t)=>`<rect x="${x+.5}" y="30.5" width="${w-1}" height="33" rx="4" fill="#162b2e" stroke="#31595a"/><text x="${x+w/2}" y="51.5" class="ui" font-size="13" fill="#d4e7e3" text-anchor="middle">${t}</text>`;
+ s+=btn(552,64,'SAVE')+btn(882,96,'BYPASS');
+ [[634,'INPUT',-14],[752,'OUTPUT',-9]].forEach(([x,t,db])=>{s+=`<text x="${x+52}" y="23" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${t}</text>`;
+  for(let i=0;i<26;i++){const on=db>=-60+(i+1)*60/26;s+=`<rect x="${x+i*4}" y="34" width="2.8" height="8" fill="${i>23?'#ff7866':teal}" opacity="${on?.95:.15}"/>`}
+  s+=`<text x="${x+52}" y="59" class="ui" font-size="9" fill="${muted}" text-anchor="middle">${db.toFixed(1)} dBFS</text>`});
+ return s;
+}
+const extraDefs=`<linearGradient id="key-face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4246"/><stop offset=".12" stop-color="#262c2f"/><stop offset=".88" stop-color="#171b1d"/><stop offset="1" stop-color="#0e1112"/></linearGradient>
+<linearGradient id="key-edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".4" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+<linearGradient id="treadle-steel" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#e3e9eb"/><stop offset=".35" stop-color="#9aa3a7"/><stop offset=".7" stop-color="#5d666a"/><stop offset="1" stop-color="#2e3437"/></linearGradient>
+<linearGradient id="hinge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2124"/><stop offset=".3" stop-color="#f2f6f7"/><stop offset=".55" stop-color="#8c969a"/><stop offset="1" stop-color="#15191b"/></linearGradient>
+<pattern id="tread" width="11" height="11" patternUnits="userSpaceOnUse"><rect width="11" height="11" fill="#111315"/><path d="M5.5 1.2L9.8 5.5H1.2Z" fill="#3b4145"/><path d="M1.2 5.5L5.5 9.8L9.8 5.5Z" fill="#08090a"/><path d="M5.5 1.2L1.2 5.5L5.5 5.5Z" fill="#4a5155"/><path d="M9.8 5.5L5.5 9.8V5.5Z" fill="#050606"/><path d="M5.5 3.4L7.6 5.5L5.5 7.6L3.4 5.5Z" fill="#23272a"/></pattern>
+<filter id="rubber" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="23"/><feColorMatrix type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+<radialGradient id="wear" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#b8c0c4" stop-opacity=".13"/><stop offset=".6" stop-color="#b8c0c4" stop-opacity=".06"/><stop offset="1" stop-color="#b8c0c4" stop-opacity="0"/></radialGradient>
+<radialGradient id="steel-spec" cx=".3" cy=".18" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".35" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></radialGradient>
+<linearGradient id="steel-sides" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".06" stop-color="#000" stop-opacity="0"/><stop offset=".94" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></linearGradient>
+<linearGradient id="chamfer" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity=".25"/><stop offset=".7" stop-color="#000" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a6266"/><stop offset=".08" stop-color="#2a2f32"/><stop offset="1" stop-color="#0c0d0e"/></linearGradient>
+<linearGradient id="hinge-v" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3033"/><stop offset=".4" stop-color="#b9c2c6"/><stop offset="1" stop-color="#1a1e20"/></linearGradient>
+<linearGradient id="slat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c3033"/><stop offset=".18" stop-color="#1e2124"/><stop offset=".85" stop-color="#16181a"/><stop offset="1" stop-color="#0c0d0e"/></linearGradient>
+<linearGradient id="slat-edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".3" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></linearGradient>
+<filter id="brushed-v" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".004 1.1" numOctaves="3" seed="13" result="n"/><feColorMatrix in="n" type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>`;
+
+let svg='',size=[SURFACE.w,SURFACE.h];
+let base=stage(),dyn='';
+for(const r of [banshee(),doppel(),phantom()]){base+=r.s;dyn+=r.dyn}
+const f=footer();base+=f.s;dyn+=f.dyn;
+L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.box[2],h:t.box[3]}));
+const vignette=`<rect width="${SURFACE.w}" height="${SURFACE.h}" fill="url(#vignette)" pointer-events="none"/>`;
+if(MODE==='thumb'){
+ size=[24,24];
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><defs>${defs()}</defs>${sliderThumb(12,11)}</svg>`;
+ L.thumb={w:24,h:24,cx:12,cy:11};
+}else if(LITSHEET){
+ const width=1000,height=pack(SPRITES,width);size=[width,height];
+ let cells='';
+ for(const t of SPRITES){const [cx,cy,cw,ch]=t.cell,c=id('cell');
+  cells+=`<clipPath id="${c}"><rect x="${cx}" y="${cy}" width="${cw}" height="${ch}"/></clipPath><g clip-path="url(#${c})"><g transform="translate(${r2(cx-t.box[0])} ${r2(cy-t.box[1])})">${t.svg}</g></g>`;}
+ L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.cell[2],h:t.cell[3],sx:t.cell[0],sy:t.cell[1]}));
+ L.sheet={w:width,h:height};
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${defs()}${extraDefs}</defs>${cells}</svg>`;
+}else{
+ const lit=PREVIEW?SPRITES.filter(t=>t.show).map(t=>t.svg).join(''):'';
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${SURFACE.w}" height="${SURFACE.h}" viewBox="0 0 ${SURFACE.w} ${SURFACE.h}"><defs>${defs()}${extraDefs}</defs>${base}${vignette}${lit}${PREVIEW?dyn+headerMock():''}</svg>`;
+}
+document.getElementById('root').innerHTML=readableMarkup(svg);
+L.size=size;L.graph=GRAPH;L.seg7=SEG7;L.digits=DIGITS;L.arc=[ARC0,ARC1];L.screen=SCREEN;L.units={banshee:S_UNITS,doppel:D_UNITS};L.modes=MODES;L.modeTitles=MODE_TITLES;
+const done=()=>{document.body.setAttribute('data-layout',JSON.stringify(L))};
+document.fonts.ready.then(()=>setTimeout(done,80));setTimeout(done,3000);
+})();
+</script>
+</body>
+</html>

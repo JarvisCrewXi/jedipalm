@@ -1,0 +1,132 @@
+[
+  {
+    "source": "ChisTone2.monolith",
+    "asset": "sovereign.monolith",
+    "export": "01 - Sovereign.monolith",
+    "sha256": "90fab15cfd26db1ee6bec024b458594c35ca7503799dc869adf8025221406da5",
+    "source_sha256": "97146b0a61ffa66d7aaa6128677d85b955f00a67f769c809b00d73a15a98fa0b",
+    "overrides": {
+      "input": 2.0,
+      "blend": 50.0,
+      "cabOffB": 1.0
+    },
+    "revision": "0.7.7"
+  },
+  {
+    "source": "ChisTone1.monolith",
+    "asset": "riftbreaker.monolith",
+    "export": "02 - Riftbreaker.monolith",
+    "sha256": "08edc036df5bc79a93499b432d0303c6a02c806844ec6772a97218774187c981",
+    "source_sha256": "40010e804df176d2d80fb924c85feba2f876717f8cc9c4d4c924df66e2628c34",
+    "overrides": {
+      "input": 2.0,
+      "blend": 50.0,
+      "cabOffB": 1.0
+    },
+    "revision": "0.7.7"
+  },
+  {
+    "source": "ChisTone3.monolith",
+    "asset": "iron-verdict.monolith",
+    "export": "03 - Iron Verdict.monolith",
+    "sha256": "5e190dadd727b5cdae5bfbd79510d91d1c6f0400d7f1f964822670d2d0b43053",
+    "source_sha256": "eee19794f830f22ed575850fcdef0b5584da4d957d3b20a554da199f962b1e34",
+    "overrides": {
+      "input": 2.0,
+      "blend": 50.0,
+      "cabOffB": 1.0
+    },
+    "revision": "0.7.7"
+  },
+  {
+    "source": "chisholm4.monolith",
+    "asset": "grave-current.monolith",
+    "export": "04 - Grave Current - Drop C.monolith",
+    "sha256": "7c90be24c38846dbb61d82a71e533ee4b7eee65925909094cfc374c410225982",
+    "source_sha256": "67f3357b1a3ec60884168b024b036bac468135cb09a354da8887daf004ce6571",
+    "overrides": {
+      "input": 2.0,
+      "blend": 50.0,
+      "cabOffB": 1.0
+    },
+    "revision": "0.7.7"
+  },
+  {
+    "source": "DriveItDeep2.monolith",
+    "asset": "drive-it-deep.monolith",
+    "export": "05 - Drive it Deep.monolith",
+    "sha256": "bbb75354c3ec5bd9d43b58977ede4dbf185fd85350857d063dd76ece5f4ba7e1",
+    "source_sha256": "b072ced1bbe99590265c33451c25ccb40039b06778d31e6f2a444fbd8af5fc37",
+    "overrides": {
+      "input": 2.0,
+      "blend": 50.0,
+      "cabOffB": 1.0
+    },
+    "revision": "0.7.7"
+  },
+  {
+    "source": "CH3_DailyDriver.monolith",
+    "asset": "blacksteel.monolith",
+    "export": "06 - Blacksteel.monolith",
+    "source_sha256": "c2c3215a906b051a756c839aa009528d7c9132b8ab6a3674b721d8b0111eb7ba",
+    "sha256": "2e8ae616a93f969e93af7644acd90133b9eae2b5be55737310df5691490d0a68",
+    "revision": "0.7.8",
+    "metadata_overrides": {
+      "factoryPreset": "blacksteel",
+      "userPresetName": ""
+    },
+    "parameter_overrides": {}
+  },
+  {
+    "source": "CH3_ClearGain.monolith",
+    "asset": "glassfang.monolith",
+    "export": "07 - Glassfang.monolith",
+    "source_sha256": "208a872126d8cffab241299f1e9e6cf0312972070a1a0cacd06c6020698f4f83",
+    "sha256": "592fc14c32a4b64e9f0f8e680e4da0784d33a4e0fe4669ed8ead27d393520a8f",
+    "revision": "0.7.8",
+    "metadata_overrides": {
+      "factoryPreset": "glassfang",
+      "userPresetName": ""
+    },
+    "parameter_overrides": {}
+  },
+  {
+    "source": "CH3_TrimGain.monolith",
+    "asset": "cathedral-surge.monolith",
+    "export": "08 - Cathedral Surge.monolith",
+    "source_sha256": "6478ad79f8839689a5314c239bbe4e0120269e3c1cd2c56ec86b90dca538812c",
+    "sha256": "3d453df8498b3a4d9f49dd8f7938f39f7c308978254577f23dcb77f66d9921fe",
+    "revision": "0.7.8",
+    "metadata_overrides": {
+      "factoryPreset": "cathedral-surge",
+      "userPresetName": ""
+    },
+    "parameter_overrides": {}
+  },
+  {
+    "source": "EPIC-DROP_B_TUNING.monolith",
+    "asset": "abyssal-crown.monolith",
+    "export": "09 - Abyssal Crown - Drop B.monolith",
+    "source_sha256": "0bfb6e360bfb8160417ed96482b31ca415ffd2cbd6ba70270b416aa65bca6a4e",
+    "sha256": "cfb9ea19f462110e6099ca028d153704ceee231b460f0bf09fca7bde63691f6f",
+    "revision": "0.7.8",
+    "metadata_overrides": {
+      "factoryPreset": "abyssal-crown",
+      "userPresetName": ""
+    },
+    "parameter_overrides": {}
+  },
+  {
+    "source": "EPIC-STANDARD_60_IR_BLEND.monolith",
+    "asset": "worldbreaker.monolith",
+    "export": "10 - Worldbreaker.monolith",
+    "source_sha256": "b5e276f2b7da2c5c9ad7f69ed21926dc3ffbbc94292a1715c40ec88cc25993bd",
+    "sha256": "9a6c43b3625f185130249e4bb24c07b1602e95f6511722570acdfa1b0c7e2651",
+    "revision": "0.7.8",
+    "metadata_overrides": {
+      "factoryPreset": "worldbreaker",
+      "userPresetName": ""
+    },
+    "parameter_overrides": {}
+  }
+]

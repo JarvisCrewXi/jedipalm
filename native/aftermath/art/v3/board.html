@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aftermath V3 rack</title>
+<!--
+ Aftermath V3 artwork: the rack in the brushed, anodised hardware of the
+ Revenant and Lifeblood V3 boards, drawn as vector and rendered by headless
+ Chrome (build.py). One page produces every asset, selected by ?mode=:
+   preview  the rack with every lamp lit, for review
+   plate    the static rack the editor draws first, every lamp unlit
+   lit      every lamp, each in its own cell of a transparent sprite sheet;
+            the editor lays a cell over the plate while its unit is engaged
+ The units' controls, screens and readouts are the editor's and are drawn
+ live, where AftermathEditor::point() puts them. This page mirrors that
+ geometry so each faceplate frames its screen, seats its knobs and prints
+ their legends in place: move a control there and move it here too.
+-->
+<style>
+@font-face{font-family:"Anton";src:url(data:font/ttf;base64,{{ANTON}}) format("truetype");font-display:block}
+@font-face{font-family:"Oxanium";src:url(data:font/ttf;base64,{{OXANIUM}}) format("truetype");font-weight:200 800;font-display:block}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+svg{display:block}
+.lbl{font-family:"Oxanium",sans-serif;font-weight:600}
+.nm{font-family:"Anton",sans-serif}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(()=>{
+{{PARTS}}
+// Aftermath's surface is wider than the boards'; its top 80 is the same
+// shared section header.
+Object.assign(SURFACE,{w:1040,h:1214,header:80});
+// Lifeblood's extra finishes, so the three products share one palette.
+Object.assign(FIN,{
+ jade:   {c:['#2a6b6a','#174241','#082222'],ink:'#e4f5f1'},
+ emerald:{c:['#2f7553','#1a4732','#0a2416'],ink:'#e8f6ec'},
+ carbon: {c:['#3d3436','#231d1f','#0e0b0c'],ink:'#f1e6e4'}
+});
+// The editor's lime and teal (Editor.cpp): its live arcs and readouts.
+const LIME='#c9f575',TEAL='#63dfcf';
+
+// ── Where the editor puts things ────────────────────────────────────────
+// AftermathEditor::point(unit,x,y), in hundredths: the units sit at these
+// heights in the order the editor numbers them (engage order), which is not
+// the order they stand in the rack.
+const Z=[7.88,6.24,4.60,2.96,-.32,1.32];
+const pt=(u,x,y)=>[r2(520+x*100),r2(1048-(Z[u]+y)*100)];
+const PX=42,PW=956,HALF=75,SCREEN={w:331,h:83};
+const row=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+// Knob legends sit where the editor used to print them: "above" is the gap
+// from the knob's centre to the legend's.
+const UNITS=[
+ {u:0,name:'SCULPT',sub:'DYNAMIC EQUALIZER',finish:'jade',accent:LIME,
+  knobs:row(3,i=>({x:1.28+i*.99,y:.04,r:.21,label:['FREQUENCY','GAIN','Q'][i],above:36.5}))},
+ {u:1,name:'GLUE',sub:'BUS COMPRESSION',finish:'graphite',accent:LIME,
+  knobs:row(6,i=>({x:1.10+(i%3)*1.12,y:i<3?.35:-.35,r:.15,label:['THRESHOLD','RATIO','ATTACK','RELEASE','MIX','MAKEUP'][i],above:30.5}))},
+ {u:2,name:'DENSITY',sub:'HARMONIC ENHANCER',finish:'emerald',accent:LIME,
+  knobs:row(4,i=>({x:1.05+i*.77,y:.07,r:.18,label:['BODY','BITE','TONE','MIX'][i]}))},
+ {u:3,name:'DESTRUCTION',sub:'LOW END / DRIVE',finish:'oxblood',accent:TEAL,compact:true,
+  knobs:row(5,i=>({x:1+i*.58,y:.04,r:.15,label:['STRENGTH','WEIGHT','GRIND','GRIT','MIX'][i]}))},
+ {u:5,name:'IMPACT',sub:'ATTACK / SUSTAIN',finish:'midnight',accent:TEAL,
+  knobs:row(4,i=>({x:1.05+i*.77,y:.07,r:.18,label:['PUNCH','SUSTAIN','FOCUS','MIX'][i]}))},
+ {u:4,name:'FINISH',sub:'LEVELER / TRUE PEAK',finish:'carbon',accent:TEAL,
+  knobs:row(3,i=>({x:1.25+i*1.01,y:.04,r:.21,label:['LEVELER','LIMIT DRIVE','CEILING'][i]}))}
+];
+
+// ── Rack hardware ───────────────────────────────────────────────────────
+// Rack panels are brushed along their length, so the grain runs across.
+function rackDefs(){
+ return `<filter id="brushed-h" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".0028 1.2" numOctaves="3" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+ <filter id="brushed-h-fine" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".011 2.5" numOctaves="2" seed="19" result="n"/><feColorMatrix in="n" type="matrix" values=".33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+ <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset=".3" stop-color="#fff" stop-opacity=".025"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+ <linearGradient id="chrome-bar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3134"/><stop offset=".3" stop-color="#dfe6e9"/><stop offset=".52" stop-color="#9aa3a7"/><stop offset=".8" stop-color="#4b5458"/><stop offset="1" stop-color="#1a1f21"/></linearGradient>
+ <linearGradient id="opening" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#010202"/><stop offset=".5" stop-color="#050808"/><stop offset="1" stop-color="#020303"/></linearGradient>`;
+}
+// Engraved legend: centred on (x,y), cap height about .7 of its size.
+function legend(x,y,t,{size=8,sp=1.4,fill='#fff',op=.85,cls='lbl',anchor='middle',shadow=false}={}){
+ const base=r2(y+size*.35);let s='';
+ if(shadow)s+=`<text x="${x}" y="${r2(base+.9)}" class="${cls}" font-size="${size}" letter-spacing="${sp}" fill="#000" opacity="${r2(op*.55)}" text-anchor="${anchor}">${t}</text>`;
+ return s+`<text x="${x}" y="${base}" class="${cls}" font-size="${size}" letter-spacing="${sp}" fill="${fill}" opacity="${op}" text-anchor="${anchor}">${t}</text>`;
+}
+// A brushed, anodised faceplate under a clear coat, as the pedals wear.
+function faceplate(x,y,w,h,finish,R=7){
+ const clip=id('clip');let s='';
+ s+=`<rect x="${x+4}" y="${y+9}" width="${w-8}" height="${h-6}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ s+=`<rect x="${x+1}" y="${y+3}" width="${w-2}" height="${h-1}" rx="${R}" fill="#000" opacity=".75" filter="url(#contact)"/>`;
+ s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#fin-${finish})"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-h)" opacity="${finish==='titanium'?.55:.42}" style="mix-blend-mode:overlay"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed-h-fine)" opacity=".22" style="mix-blend-mode:soft-light"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#sheen)"/>`;
+ s+=`<path d="M${x} ${y}H${r2(x+w*.3)}L${r2(x+w*.18)} ${y+h}H${x}Z" fill="url(#coat-glare)" opacity=".7"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.5"/>`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.75)" stroke-width="1"/>`;
+ s+=`<path d="M${x+R} ${y+1.3}H${x+w-R}" stroke="url(#edge-hi)" stroke-width="1" opacity=".85"/>`;
+ return s;
+}
+function divider(x,y0,y1){
+ return `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="#000" stroke-opacity=".5" stroke-width="1.4"/><line x1="${r2(x+1.2)}" y1="${y0}" x2="${r2(x+1.2)}" y2="${y1}" stroke="#fff" stroke-opacity=".11" stroke-width=".8"/>`;
+}
+// A machined well that seats one of the editor's knobs; its value arc and
+// the knob itself are drawn live inside it, reaching 7 past the knob.
+function well(cx,cy,r,rim=9){
+ const R=r2(r+rim);
+ return `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#000" opacity=".42"/><circle cx="${cx}" cy="${r2(cy+.8)}" r="${R}" fill="none" stroke="rgba(255,255,255,.13)" stroke-width=".8"/><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(0,0,0,.55)" stroke-width=".6"/>`;
+}
+// Engage: a spun cap in a black socket; the editor lights the ring around it.
+function engage(cx,cy){
+ let s=`<circle cx="${cx}" cy="${cy}" r="17.5" fill="#000" opacity=".55"/><circle cx="${cx}" cy="${r2(cy+.8)}" r="17.5" fill="none" stroke="rgba(255,255,255,.12)" stroke-width=".8"/>`;
+ s+=`<circle cx="${r2(cx+1)}" cy="${r2(cy+2.2)}" r="11.6" fill="#000" opacity=".7" filter="url(#soft)"/>`;
+ s+=ringWedges(cx,cy,8.8,11.2,.2,1,8,72);
+ s+=`<circle cx="${cx}" cy="${cy}" r="8.8" fill="url(#cap)"/>`+spun(cx,cy,8.8,18,.07);
+ s+=`<circle cx="${cx}" cy="${cy}" r="8.8" fill="none" stroke="rgba(0,0,0,.55)" stroke-width=".6"/><circle cx="${cx}" cy="${cy}" r="11.2" fill="none" stroke="rgba(0,0,0,.6)" stroke-width=".7"/>`;
+ s+=`<ellipse cx="${r2(cx-2.8)}" cy="${r2(cy-3.2)}" rx="2.8" ry="1.7" transform="rotate(-40 ${r2(cx-2.8)} ${r2(cy-3.2)})" fill="#fff" opacity=".5" filter="url(#soft)"/>`;
+ return s;
+}
+
+// ── The cabinet: cheeks, rails and handles ──────────────────────────────
+// The cabinet starts below the standalone editor's IN / OUT line (y 76-97).
+const CAB={x:8,y:95,w:1024,h:1075,R:12},OPEN={x:30,y:103,w:980,h:1057};
+function cabinet(){
+ const {x,y,w,h,R}=CAB;let s='';
+ s+=`<rect x="${x+10}" y="${y+18}" width="${w-20}" height="${h-6}" rx="${R}" fill="#000" opacity=".85" filter="url(#drop)"/>`;
+ for(const fx of [46,918])s+=`<rect x="${fx}" y="${y+h-6}" width="76" height="14" rx="3" fill="#040505"/><rect x="${fx}" y="${y+h-6}" width="76" height="14" rx="3" fill="none" stroke="rgba(255,255,255,.07)" stroke-width=".8"/>`;
+ const clip=id('clip');
+ s+=`<clipPath id="${clip}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}"/></clipPath><g clip-path="url(#${clip})">`;
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#rail)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" filter="url(#brushed)" opacity=".32" style="mix-blend-mode:overlay"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#coat-band)" opacity=".5"/>`;
+ s+=`</g>`;
+ s+=`<rect x="${x+.8}" y="${y+.8}" width="${w-1.6}" height="${h-1.6}" rx="${R-.8}" fill="none" stroke="url(#bevel)" stroke-width="1.4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${R}" fill="none" stroke="rgba(0,0,0,.8)"/>`;
+ // The opening the units mount in, and the rails behind their ears.
+ const o=OPEN;
+ s+=`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" fill="url(#opening)"/><rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="6" fill="none" stroke="#000" stroke-width="5" opacity=".9" filter="url(#inset)"/>`;
+ s+=`<path d="M${o.x+6} ${o.y+o.h+.6}H${o.x+o.w-6}" stroke="rgba(255,255,255,.1)" stroke-width="1"/>`;
+ for(const rx of [36,984]){
+  s+=`<rect x="${rx}" y="${o.y+4}" width="20" height="${o.h-8}" fill="url(#rail)"/><rect x="${rx}" y="${o.y+4}" width="20" height="${o.h-8}" fill="#fff" filter="url(#brushed)" opacity=".3" style="mix-blend-mode:overlay"/>`;
+  s+=`<line x1="${rx+.5}" y1="${o.y+4}" x2="${rx+.5}" y2="${o.y+o.h-4}" stroke="rgba(255,255,255,.12)"/><line x1="${rx+19.5}" y1="${o.y+4}" x2="${rx+19.5}" y2="${o.y+o.h-4}" stroke="rgba(0,0,0,.6)"/>`;
+  for(let hy=o.y+12;hy<o.y+o.h-10;hy+=14.8)s+=`<rect x="${rx+6.5}" y="${r2(hy)}" width="7" height="7" rx="1.2" fill="#010101"/><rect x="${rx+6.5}" y="${r2(hy+.7)}" width="7" height="7" rx="1.2" fill="none" stroke="rgba(255,255,255,.12)" stroke-width=".6"/>`;
+ }
+ // Carry handles on the cheeks.
+ for(const hc of [x+11,x+w-11])for(const [y0,y1] of [[380,500],[760,880]]){
+  for(const by of [y0,y1-14])s+=`<rect x="${hc-8}" y="${by}" width="16" height="14" rx="3" fill="#0b0e0f"/><rect x="${hc-8}" y="${by}" width="16" height="14" rx="3" fill="none" stroke="url(#bevel)" stroke-width="1"/>`;
+  s+=`<rect x="${r2(hc-2)}" y="${y0+6}" width="7" height="${y1-y0-10}" rx="3.5" fill="#000" opacity=".7" filter="url(#soft)"/>`;
+  s+=`<rect x="${r2(hc-3.5)}" y="${y0+4}" width="7" height="${y1-y0-8}" rx="3.5" fill="url(#chrome-bar)"/><rect x="${r2(hc-3.5)}" y="${y0+4}" width="7" height="${y1-y0-8}" rx="3.5" fill="none" stroke="rgba(0,0,0,.55)" stroke-width=".7"/>`;
+ }
+ return s;
+}
+
+// ── The header unit ─────────────────────────────────────────────────────
+// A titanium plate with the name; the editor's LEVEL MATCH and (outside the
+// Complete Chain) BYPASS keys sit in its right half. Its strip lights while
+// the rack is running.
+const HEAD={y:106,h:70};
+function headUnit(){
+ const {y,h}=HEAD,f=FIN.titanium,ink=f.ink,c=y+h/2;let s=faceplate(PX,y,PW,h,'titanium');
+ for(const sx of [57,983])s+=screw(sx,c);
+ const strip={x:520,y:y+11,w:820};
+ s+=statusSlot(strip.x,strip.y,strip.w);
+ sprite('rack.strip',[strip.x-strip.w/2-14,strip.y-15,strip.w+28,30],statusLit(strip.x,strip.y,strip.w,TEAL),true);
+ s+=legend(150,c+6,'JEDIPALM',{size:12.5,sp:5.5,fill:ink,op:.92,shadow:true});
+ s+=legend(520,c+4,'AFTERMATH',{size:31,sp:6,fill:ink,op:1,cls:'nm',shadow:true});
+ return s;
+}
+
+// ── A unit ──────────────────────────────────────────────────────────────
+function unit(U,place){
+ const [,c]=pt(U.u,0,0),f=FIN[U.finish],ink=f.ink;
+ let s=faceplate(PX,c-HALF,PW,2*HALF,U.finish);
+ for(const sx of [57,983])for(const sy of [c-54,c+54])s+=screw(sx,sy);
+ // The badge: name, what it does, its lamp and the maker.
+ const tx=154,big=U.name.length>8;
+ s+=legend(tx,c-12,U.name,{size:big?20:28,sp:big?2.2:4,fill:ink,op:1,cls:'nm'});
+ s+=legend(tx,c+13,U.sub,{size:6.6,sp:1.3,fill:ink,op:.75});
+ s+=statusSlot(tx,c+31,92);
+ sprite(`unit.${U.u}`,[tx-46-14,c+31-15,92+28,30],statusLit(tx,c+31,92,U.accent),true);
+ s+=legend(tx,c+53,'JEDIPALM',{size:6.2,sp:3.2,fill:ink,op:.5});
+ s+=divider(238,c-60,c+60)+divider(902,c-60,c+60);
+ // The screen the editor draws into.
+ const [sx,sy]=pt(U.u,-.99,.105);
+ s+=screenFrame(r2(sx-SCREEN.w/2),r2(sy-SCREEN.h/2),SCREEN.w,SCREEN.h);
+ for(const k of U.knobs){
+  const [kx,ky]=pt(U.u,k.x,k.y),r=k.r*100;
+  s+=well(kx,ky,r,r<16?8:9);
+  s+=legend(kx,r2(ky-(k.above??r+11.5)),k.label,{size:U.compact?7.6:9,sp:U.compact?.2:1.5,fill:ink,op:.92});
+ }
+ const [ex,ey]=pt(U.u,4.17,.055);
+ s+=engage(ex,ey)+legend(ex,c+24,'ENGAGE',{size:7.2,sp:1.5,fill:ink,op:.72});
+ if(U.u===4){const [qx,qy]=pt(4,-1.89,-.59);s+=legend(qx,qy,'4× TRUE PEAK',{size:8,sp:1.6,fill:TEAL,op:.9})}
+ return s;
+}
+
+// The section header is painted live by the editor; the preview mirrors its
+// size so the rack can be judged in place.
+function headerMock(){
+ return `<text x="20" y="20" font-family="Helvetica" font-size="10" fill="#75dfda">J E D I P A L M</text><text x="20" y="66" class="nm" font-size="44" fill="#e7efe5">AFTERMATH</text>`;
+}
+
+let svg='',size=[SURFACE.w,SURFACE.h];
+if(PREVIEW||MODE==='plate'||LITSHEET){
+ let base=stage()+cabinet()+headUnit();
+ UNITS.forEach((U,i)=>{base+=unit(U,i+1)});
+ L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.box[2],h:t.box[3]}));
+ const vignette=`<rect width="${SURFACE.w}" height="${SURFACE.h}" fill="url(#vignette)" pointer-events="none"/>`;
+ const allDefs=defs()+rackDefs();
+ if(LITSHEET){
+  const width=1040,height=pack(SPRITES,width);size=[width,height];
+  let cells='';
+  for(const t of SPRITES){const [cx,cy,cw,ch]=t.cell,c=id('cell');
+   cells+=`<clipPath id="${c}"><rect x="${cx}" y="${cy}" width="${cw}" height="${ch}"/></clipPath><g clip-path="url(#${c})"><g transform="translate(${r2(cx-t.box[0])} ${r2(cy-t.box[1])})">${t.svg}</g></g>`;}
+  L.sprites=SPRITES.map(t=>({id:t.id,x:t.box[0],y:t.box[1],w:t.cell[2],h:t.cell[3],sx:t.cell[0],sy:t.cell[1]}));
+  L.sheet={w:width,h:height};
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${allDefs}</defs>${cells}</svg>`;
+ }else{
+  const lit=PREVIEW?SPRITES.filter(t=>t.show).map(t=>t.svg).join(''):'';
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${SURFACE.w}" height="${SURFACE.h}" viewBox="0 0 ${SURFACE.w} ${SURFACE.h}"><defs>${allDefs}</defs>${base}${vignette}${lit}${PREVIEW?headerMock():''}</svg>`;
+ }
+}
+document.getElementById('root').innerHTML=readableMarkup(svg);
+L.size=size;
+const done=()=>{document.body.setAttribute('data-layout',JSON.stringify(L))};
+document.fonts.ready.then(()=>setTimeout(done,80));setTimeout(done,3000);
+})();
+</script>
+</body>
+</html>

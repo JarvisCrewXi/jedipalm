@@ -1,0 +1,77 @@
+{
+  "activeTake": 2,
+  "candidates": [
+    {
+      "channel": 1.0,
+      "take": 2,
+      "run": "/Volumes/X10 Pro/DSP Plugin/output/native-live-release/models/local/ch1-take2-candidate-01",
+      "model_sha256": {
+        "original": "bdceaa612573ef575d3dc89876cd5d814b2896e125efda12fff19815feda3d9a",
+        "take2": "b52c119ae1fa357186931b174423912c3361ffa10c3d6efba666d6e51b5910c4"
+      },
+      "holdout_seconds": [
+        168.695,
+        195.112
+      ],
+      "alignment_samples": -16,
+      "target_rms": 0.05353251334740532,
+      "metrics": {
+        "original": {
+          "global_esr": 0.38005016417133974,
+          "rms": 0.03535643393276363,
+          "peak_dbfs": -9.79024234342837
+        },
+        "take2": {
+          "global_esr": 0.0017276961221498102,
+          "rms": 0.05389870768738038,
+          "peak_dbfs": -6.441570992936203
+        }
+      },
+      "normalization": false,
+      "listening_shared_gain": 1.0,
+      "interpretation": "Both models rendered on the same unseen Take 2 DI. Error measures fit to the Take 2 hardware recording, not which tone you will prefer live. No holdout-based retraining or model selection.",
+      "status": "Selected by user for Take 2 live audition",
+      "candidateModel": "/Volumes/X10 Pro/DSP Plugin/output/native-live-release/models/local/ch1-take2-candidate-01/monolith-experimental.nam"
+    },
+    {
+      "channel": 1.5,
+      "take": 2,
+      "run": "/Volumes/X10 Pro/DSP Plugin/output/native-live-release/models/local/ch15-take2-candidate-01",
+      "model_sha256": {
+        "original": "1166c5bca09024df65a27ad6e200d90e835114571d3bf6278bbeeff3a95e04a2",
+        "take2": "8b0c9f75e315e59476b5abd404a18d188ce439dc7424f340c23c19d22c3351ee"
+      },
+      "holdout_seconds": [
+        168.695,
+        195.112
+      ],
+      "alignment_samples": -16,
+      "target_rms": 0.0948282914598652,
+      "metrics": {
+        "original": {
+          "global_esr": 0.0020958409419691683,
+          "rms": 0.09735590081678526,
+          "peak_dbfs": -9.020908044522033
+        },
+        "take2": {
+          "global_esr": 0.0016823451494167958,
+          "rms": 0.09483315714955216,
+          "peak_dbfs": -8.897758501867663
+        }
+      },
+      "normalization": false,
+      "listening_shared_gain": 1.0,
+      "interpretation": "Both models rendered on the same unseen Take 2 DI. Error measures fit to the Take 2 hardware recording, not which tone you will prefer live. No holdout-based retraining or model selection.",
+      "status": "Selected by user for Take 2 live audition",
+      "candidateModel": "/Volumes/X10 Pro/DSP Plugin/output/native-live-release/models/local/ch15-take2-candidate-01/monolith-experimental.nam"
+    }
+  ],
+  "originalFilesRetained": [
+    "ch1-clean-v1.nam",
+    "ch15-mild-v1.nam"
+  ],
+  "versions": {
+    "monolith": "0.9.1",
+    "chain": "0.1.6"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "source": "studio-jedipalm-logo/JediPalm-Monolith.blend",
+  "frame_count": 120,
+  "frame_size": [
+    344,
+    251
+  ],
+  "source_size": [
+    440,
+    360
+  ],
+  "lossless_crop": [
+    48,
+    77,
+    392,
+    328
+  ],
+  "atlas_size": [
+    4128,
+    2510
+  ],
+  "decoded_bytes": 41445120,
+  "png_bytes": 8280313
+}

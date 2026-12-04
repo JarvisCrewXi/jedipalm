@@ -1,0 +1,137 @@
+name: Windows downloads
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Product to build
+        required: true
+        default: All
+        type: choice
+        options: [All, Individuals, Monolith, Lifeblood, Aftermath, CompleteChain, Revenant, Spectre]
+      performance_checks:
+        description: Run Complete Chain CPU and idle-state regression checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ inputs.product == 'All' && fromJSON('["Monolith","Lifeblood","Aftermath","CompleteChain","Revenant","Spectre"]') || inputs.product == 'Individuals' && fromJSON('["Monolith","Lifeblood","Aftermath","Revenant","Spectre"]') || fromJSON(format('["{0}"]', inputs.product)) }}
+    runs-on: windows-2022
+    # The additional performance checks passed at minute 40 in the first run;
+    # reserve time for packaging and uploading the verified candidate as well.
+    # Complete Chain now also builds and checks the Instrument (about ten more
+    # minutes after a 36-39 minute build): 50 minutes cancelled it mid-check.
+    timeout-minutes: ${{ inputs.performance_checks && 80 || 70 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned JUCE
+        shell: pwsh
+        run: |
+          git clone --filter=blob:none https://github.com/juce-framework/JUCE.git third_party/JUCE
+          git -C third_party/JUCE checkout e18f7f506c0b96f2c738a0bcd7fe6467a5005ad8
+      - name: Configure
+        run: cmake -S . -B build/windows -A x64 -DJEDIPALM_ENABLE_ASIO=ON
+      - name: Verify individual product processing
+        if: matrix.plugin != 'CompleteChain'
+        shell: pwsh
+        run: |
+          switch ('${{ matrix.plugin }}') {
+            'Monolith' { $targets = @('monolith_channel_check'); $checks = @('build/windows/monolith_channel_check_artefacts/Release/monolith_channel_check.exe') }
+            'Lifeblood' { $targets = @('lifeblood_check'); $checks = @('build/windows/native/lifeblood/lifeblood_check_artefacts/Release/lifeblood_check.exe') }
+            'Aftermath' { $targets = @('aftermath_check'); $checks = @('build/windows/native/aftermath/aftermath_check_artefacts/Release/aftermath_check.exe') }
+            'Revenant' { $targets = @('revenant_check', 'revenant_plugin_check'); $checks = @('build/windows/native/revenant/revenant_check_artefacts/Release/revenant_check.exe', 'build/windows/native/revenant/revenant_plugin_check_artefacts/Release/revenant_plugin_check.exe') }
+            'Spectre' { $targets = @('spectre_check', 'spectre_plugin_check'); $checks = @('build/windows/native/spectre/spectre_check_artefacts/Release/spectre_check.exe', 'build/windows/native/spectre/spectre_plugin_check_artefacts/Release/spectre_plugin_check.exe') }
+          }
+          cmake --build build/windows --config Release --target $targets --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Product check build failed" }
+          foreach ($check in $checks) {
+            & $check
+            if ($LASTEXITCODE -ne 0) { throw "Product processing regression: $check (exit $LASTEXITCODE)" }
+          }
+      - name: Build Windows plugin and app
+        run: cmake --build build/windows --config Release --target ${{ matrix.plugin }}_VST3 ${{ matrix.plugin }}_Standalone ${{ matrix.plugin == 'CompleteChain' && 'CompleteChainInstrument_VST3' || '' }} jedipalm_layout_check monolith_standalone_check --parallel 3
+      - name: Check standalone audio startup
+        run: build/windows/monolith_standalone_check_artefacts/Release/monolith_standalone_check.exe --startup-only
+      - name: Check display scaling
+        run: build/windows/Release/jedipalm_layout_check.exe
+      - name: Verify Monolith tube artwork
+        if: matrix.plugin == 'Monolith'
+        shell: pwsh
+        run: |
+          cmake --build build/windows --config Release --target monolith_artwork_check --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Artwork check build failed" }
+          build/windows/monolith_artwork_check_artefacts/Release/monolith_artwork_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "Tube artwork verification failed" }
+      - name: Verify full-width Complete Chain and preset recall
+        if: matrix.plugin == 'CompleteChain'
+        shell: pwsh
+        run: |
+          cmake --build build/windows --config Release --target chain_check --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Chain check build failed" }
+          build/windows/native/chain/chain_check_artefacts/Release/chain_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "Chain layout or preset regression (exit $LASTEXITCODE)" }
+      - name: Verify the MIDI instrument (GUITAR into the chain)
+        if: matrix.plugin == 'CompleteChain'
+        shell: pwsh
+        run: |
+          cmake --build build/windows --config Release --target guitar_check chain_instrument_check chain_instrument_bundle_check --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Instrument checks failed to build" }
+          build/windows/native/guitar/guitar_check_artefacts/Release/guitar_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "GUITAR performer or engine regression (exit $LASTEXITCODE)" }
+          build/windows/native/chain/chain_instrument_check_artefacts/Release/chain_instrument_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "Instrument routing, state or layout regression (exit $LASTEXITCODE)" }
+          # The bundle the build made, by its own path: a recursive search handed the check something else.
+          $bundle = (Resolve-Path -LiteralPath 'build/windows/native/chain/CompleteChainInstrument_artefacts/Release/VST3/JediPalm Complete Chain Instrument.vst3').Path
+          if (-not (Test-Path -LiteralPath (Join-Path $bundle 'Contents/Resources/moduleinfo.json'))) { throw "Instrument bundle incomplete: $bundle" }
+          Write-Host "Hosting $bundle"
+          build/windows/native/chain/chain_instrument_bundle_check_artefacts/Release/chain_instrument_bundle_check.exe $bundle
+          if ($LASTEXITCODE -ne 0) { throw "Hosted instrument bundle regression (exit $LASTEXITCODE)" }
+      - name: Verify performance candidate audio and measure CPU
+        if: matrix.plugin == 'CompleteChain' && inputs.performance_checks
+        shell: pwsh
+        run: |
+          cmake --build build/windows --config Release --target chain_idle_check chain_performance_check monolith_channel_check --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Performance checks failed to build" }
+          build/windows/chain_idle_check_artefacts/Release/chain_idle_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "Idle audio regression" }
+          build/windows/monolith_channel_check_artefacts/Release/monolith_channel_check.exe
+          if ($LASTEXITCODE -ne 0) { throw "Channel audio regression" }
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          build/windows/chain_performance_check_artefacts/Release/chain_performance_check.exe artifacts/performance.csv artifacts/reference.f32
+          if ($LASTEXITCODE -ne 0) { throw "Performance render failed" }
+          Remove-Item artifacts/reference.f32
+      - name: Package verified candidates
+        shell: pwsh
+        run: ./scripts/package_windows.ps1 -Names ${{ matrix.plugin }}
+      - name: Build double-click installer (signed as JediPalm when Artifact Signing is configured)
+        shell: pwsh
+        env:
+          JEDIPALM_SIGNING_ENDPOINT: ${{ vars.JEDIPALM_SIGNING_ENDPOINT }}
+          JEDIPALM_SIGNING_ACCOUNT: ${{ vars.JEDIPALM_SIGNING_ACCOUNT }}
+          JEDIPALM_SIGNING_PROFILE: ${{ vars.JEDIPALM_SIGNING_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: ./scripts/package_windows_installer.ps1 -Names ${{ matrix.plugin }}
+      - name: Verify installer contents and product licence
+        shell: pwsh
+        run: |
+          Get-ChildItem artifacts/*.zip | ForEach-Object {
+            python scripts/verify_windows_package.py $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Installer content verification failed" }
+          }
+          Get-ChildItem artifacts/*-Setup.exe | ForEach-Object {
+            python scripts/verify_windows_installer.py $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Installer verification failed" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.plugin }}-Windows
+          path: |
+            artifacts/*.zip
+            artifacts/*-Setup.exe
+            artifacts/performance.csv
