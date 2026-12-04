@@ -516,7 +516,8 @@ int main(){
   check(finite.load()&&std::isfinite(seen)&&blocks.load()>1000,"two real threads: "+std::to_string(presses)+" presses over "+std::to_string(blocks.load())+" blocks, always finite");
  }
  check(audioThreadHeap.load()==0,"nothing allocated or freed on a real audio thread");
- check(outstanding.load()==heapBefore,"every loop buffer is freed ("+std::to_string(outstanding.load()-heapBefore)+" left)");
+ const long left=outstanding.load()-heapBefore;   // counted before the message below allocates
+ check(left==0,"every loop buffer is freed ("+std::to_string(left)+" left)");
 
  // 10. Cost: four loops playing, one recording, 48 kHz in 128-sample blocks.
  {

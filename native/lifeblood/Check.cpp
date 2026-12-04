@@ -67,7 +67,7 @@ int main(int argc,char** argv){try{juce::ScopedJuceInitialiser_GUI init;Settings
   lp.loop(Looper::Cmd::RecPlay);
   std::vector<float> out(48000*9,0);juce::AudioBuffer<float> lb(2,256);juce::MidiBuffer lm;
   for(size_t at=0;at<out.size();at+=256){lb.clear();if(at<=192100&&192100<at+256)for(int c=0;c<2;++c)lb.setSample(c,int(192100-at),1);
-   tracking=true;lp.processBlock(lb,lm);tracking=false;for(int i=0;i<256;++i)out[at+size_t(i)]=lb.getSample(0,i);}
+   tracking=true;lp.processBlock(lb,lm);tracking=false;for(int i=0;i<256&&at+size_t(i)<out.size();++i)out[at+size_t(i)]=lb.getSample(0,i);}
   const auto own=size_t(lp.getLatencySamples());
   check(std::abs(out[192100+own]-1)<1e-5,"Bypassed Lifeblood did not pass the note");
   for(size_t again:{size_t(288100),size_t(384100)})check(std::abs(out[again]-1)<1e-4,"Loop did not come back on the grid");
